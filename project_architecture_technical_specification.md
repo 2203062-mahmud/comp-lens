@@ -365,7 +365,7 @@ ui-component-auditor/
 │       │   └── SettingsView.vue    # Remote BYOK / Local Ollama config + Rule Profiles
 │       └── components/             # CodeEditor, IssueCard, ScoreGauge, ExportMenu
 │
-├── backend-go/                     # Go 1.27 + Gin API Gateway
+├── backend/                        # Go 1.27 + Gin API Gateway
 │   ├── Dockerfile                  # Multi-stage build -> distroless/alpine (~20 MB image)
 │   ├── go.mod
 │   ├── cmd/server/main.go          # Entry point & graceful shutdown

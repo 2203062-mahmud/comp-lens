@@ -1,0 +1,168 @@
+:root,
+[data-theme='light'] {
+  color-scheme: light;
+
+  /* Core surfaces */
+  --bg-app: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f1f5f9;
+  --bg-muted: #f8fafc;
+  --bg-hover: #e2e8f0;
+  --bg-code: #0f172a;
+  --text-code: #f8fafc;
+
+  /* Typography (WCAG 2.1 AA >= 4.5:1 on surfaces) */
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+
+  /* Borders & shadows */
+  --border-subtle: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --shadow-card: 0 4px 16px rgba(15, 23, 42, 0.05);
+
+  /* Inputs */
+  --input-bg: #ffffff;
+  --input-border: #cbd5e1;
+
+  /* Brand & interactive accents */
+  --accent-primary: #1d4ed8;
+  --accent-primary-hover: #1e40af;
+  --accent-on-primary: #ffffff;
+  --accent-text: #1d4ed8;
+  --accent-focus: #2563eb;
+  --accent-soft-bg: #eff6ff;
+  --accent-soft-border: #93c5fd;
+  --accent-soft-text: #1e3a8a;
+
+  /* Active tabs / neutral dark pills */
+  --tab-active-bg: #1e293b;
+  --tab-active-text: #ffffff;
+  --gauge-track: #e2e8f0;
+  --chart-grid: #e2e8f0;
+  --chart-axis: #cbd5e1;
+
+  /* Semantic alerts, badges & callouts */
+  --status-pass-bg: #dcfce7;
+  --status-pass-border: #86efac;
+  --status-pass-text: #14532d;
+  --status-pass-stroke: #15803d;
+
+  --status-warn-bg: #fef3c7;
+  --status-warn-border: #fde68a;
+  --status-warn-text: #78350f;
+  --status-warn-stroke: #b45309;
+
+  --status-danger-bg: #fee2e2;
+  --status-danger-border: #fecaca;
+  --status-danger-text: #991b1b;
+  --status-danger-stroke: #dc2626;
+
+  --sev-high-bg: #ffedd5;
+  --sev-high-text: #9a3412;
+  --sev-low-bg: #e0f2fe;
+  --sev-low-text: #075985;
+  --cat-pill-bg: #eef2ff;
+  --cat-pill-text: #3730a3;
+  --wcag-pill-bg: #ecfdf5;
+  --wcag-pill-border: #a7f3d0;
+  --wcag-pill-text: #065f46;
+
+  --rationale-bg: #fffbeb;
+  --rationale-border: #fde68a;
+  --rationale-text: #78350f;
+}
+
+[data-theme='dark'] {
+  color-scheme: dark;
+
+  /* Core surfaces */
+  --bg-app: #0b1120;
+  --bg-surface: #111827;
+  --bg-subtle: #1e293b;
+  --bg-muted: #162032;
+  --bg-hover: #334155;
+  --bg-code: #090d16;
+  --text-code: #f1f5f9;
+
+  /* Typography (WCAG 2.1 AA >= 4.5:1 on dark surfaces) */
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  /* Borders & shadows */
+  --border-subtle: #1e293b;
+  --border-strong: #334155;
+  --shadow-card: 0 8px 24px rgba(0, 0, 0, 0.35);
+
+  /* Inputs */
+  --input-bg: #0f172a;
+  --input-border: #334155;
+
+  /* Brand & interactive accents */
+  --accent-primary: #2563eb;
+  --accent-primary-hover: #3b82f6;
+  --accent-on-primary: #ffffff;
+  --accent-text: #60a5fa;
+  --accent-focus: #60a5fa;
+  --accent-soft-bg: rgba(37, 99, 235, 0.16);
+  --accent-soft-border: rgba(96, 165, 250, 0.4);
+  --accent-soft-text: #bfdbfe;
+
+  /* Active tabs / neutral pills */
+  --tab-active-bg: #2563eb;
+  --tab-active-text: #ffffff;
+  --gauge-track: #1e293b;
+  --chart-grid: #1e293b;
+  --chart-axis: #334155;
+
+  /* Semantic alerts, badges & callouts */
+  --status-pass-bg: rgba(22, 163, 74, 0.2);
+  --status-pass-border: rgba(74, 222, 128, 0.35);
+  --status-pass-text: #86efac;
+  --status-pass-stroke: #4ade80;
+
+  --status-warn-bg: rgba(217, 119, 6, 0.2);
+  --status-warn-border: rgba(251, 191, 36, 0.35);
+  --status-warn-text: #fde68a;
+  --status-warn-stroke: #fbbf24;
+
+  --status-danger-bg: rgba(220, 38, 38, 0.22);
+  --status-danger-border: rgba(248, 113, 113, 0.4);
+  --status-danger-text: #fca5a5;
+  --status-danger-stroke: #f87171;
+
+  --sev-high-bg: rgba(234, 88, 12, 0.22);
+  --sev-high-text: #fdba74;
+  --sev-low-bg: rgba(2, 132, 199, 0.22);
+  --sev-low-text: #7dd3fc;
+  --cat-pill-bg: rgba(99, 102, 241, 0.22);
+  --cat-pill-text: #c7d2fe;
+  --wcag-pill-bg: rgba(16, 185, 129, 0.18);
+  --wcag-pill-border: rgba(52, 211, 153, 0.38);
+  --wcag-pill-text: #6ee7b7;
+
+  --rationale-bg: rgba(245, 158, 11, 0.14);
+  --rationale-border: rgba(251, 191, 36, 0.35);
+  --rationale-text: #fde68a;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg-app);
+  color: var(--text-primary);
+  transition:
+    background-color 0.18s ease,
+    color 0.18s ease;
+}
+
+code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}

@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CompLens Compliance Report — CheckoutCard.vue</title>
+  <style>
+    @page { size: A4; margin: 15mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #111827;
+      background: #ffffff;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.55;
+      font-size: 13px;
+    }
+    .report-header {
+      border-bottom: 2px solid #1e293b;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #2563eb;
+      margin-bottom: 4px;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 0 0 6px 0;
+      color: #0f172a;
+    }
+    .meta-line {
+      color: #475569;
+      font-size: 12px;
+    }
+    .scores-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .score-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 14px;
+      background: #f8fafc;
+      text-align: center;
+    }
+    .score-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: #475569;
+      margin-bottom: 4px;
+    }
+    .score-value {
+      font-size: 28px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .score-pass { color: #15803d; }
+    .score-warn { color: #b45309; }
+    .score-fail { color: #b91c1c; }
+    h2 {
+      font-size: 16px;
+      color: #0f172a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
+      margin: 24px 0 12px 0;
+    }
+    .summary-box {
+      background: #f8fafc;
+      border-left: 4px solid #2563eb;
+      padding: 12px 16px;
+      border-radius: 4px;
+      white-space: pre-wrap;
+      margin-bottom: 18px;
+    }
+    .issue-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 14px;
+      page-break-inside: avoid;
+    }
+    .issue-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .sev-critical { background: #fee2e2; color: #991b1b; }
+    .sev-high { background: #ffedd5; color: #9a3412; }
+    .sev-medium { background: #fef3c7; color: #92400e; }
+    .sev-low { background: #e0f2fe; color: #075985; }
+    .sev-info { background: #f1f5f9; color: #334155; }
+    .cat-badge {
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .wcag-chip {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .issue-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 4px 0 8px 0;
+    }
+    .rationale-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 6px;
+      padding: 8px 12px;
+      margin: 8px 0;
+      color: #78350f;
+    }
+    pre {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 6px 0;
+    }
+    .fix-label {
+      font-weight: 600;
+      font-size: 12px;
+      color: #15803d;
+      margin-top: 8px;
+    }
+    .footer {
+      margin-top: 28px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 11px;
+      color: #64748b;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="report-header">
+    <div>
+      <div class="brand-tag">CompLens — Intelligent UI Component Audit Report</div>
+      <h1>CheckoutCard.vue</h1>
+      <div class="meta-line">
+        File Type: <strong>vue_sfc</strong> &bull;
+        Engine: <strong>offline_ast (complens-ast-engine)</strong> &bull;
+        Duration: <strong>6 ms</strong>
+      </div>
+    </div>
+    <div class="meta-line" style="text-align: right;">
+      <div>Generated: 2026-11-29 16:23 UTC</div>
+      <div>Report ID: 2f5d3529-043b-4531-906c-de054789f52b</div>
+    </div>
+  </header>
+
+  <section class="scores-grid">
+    <div class="score-card">
+      <div class="score-label">Overall Quality Score</div>
+      <div class="score-value score-fail">24/100</div>
+    </div>
+    <div class="score-card">
+      <div class="score-label">WCAG 2.1 Accessibility</div>
+      <div class="score-value score-fail">14/100</div>
+    </div>
+    <div class="score-card">
+      <div class="score-label">Vue 3 / TS Best Practices</div>
+      <div class="score-value score-fail">36/100</div>
+    </div>
+  </section>
+
+  <h2>1. Executive Summary</h2>
+  <div class="summary-box">### Executive Audit Summary — `CheckoutCard.vue`
+
+- **Quality Gate Status:** Action Required Before Merge (**24/100**)
+- **WCAG 2.1 AAA Accessibility:** **14/100** (5 finding(s))
+- **Vue 3 / TypeScript / SCSS Best Practices:** **36/100** (7 finding(s))
+- **AST Footprint:** 33 lines, 2 prop(s), 2 emitted event(s)
+</div>
+
+  <h2>2. Detailed Audit Findings (12)</h2>
+  
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-high">high</span>
+        <span class="cat-badge">accessibility</span>
+        <span class="cat-badge">WCAG-1.1.1</span>
+        
+          <span class="meta-line">Line 4</span>
+        
+        
+          <span class="wcag-chip">WCAG 1.1.1 Non-text Content (Level A)</span>
+        
+      </div>
+      <div class="issue-title">Image element is missing an alt attribute</div>
+      
+        <pre>&lt;img :src=&#34;bannerUrl&#34; class=&#34;hero-img&#34; /&gt;</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Without an alt attribute, screen readers often read out the raw image file URL or hash, creating a confusing experience for blind and low-vision users.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Add a descriptive `alt=&#34;...&#34;` attribute, or `alt=&#34;&#34;` if the image is purely decorative.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-high">high</span>
+        <span class="cat-badge">best_practice</span>
+        <span class="cat-badge">vue-require-v-for-key</span>
+        
+          <span class="meta-line">Line 7</span>
+        
+        
+      </div>
+      <div class="issue-title">&lt;li&gt; uses v-for without a unique :key binding</div>
+      
+        <pre>&lt;li v-for=&#34;item in items&#34;&gt;{{ item.label }}&lt;/li&gt;</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Vue&#39;s virtual DOM relies on `:key` to track component and element identity across list mutations; omitting `:key` causes subtle state mismatches and focus loss.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Bind a stable unique identifier such as `:key=&#34;item.id&#34;` alongside `v-for`.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-critical">critical</span>
+        <span class="cat-badge">accessibility</span>
+        <span class="cat-badge">WCAG-2.1.1</span>
+        
+          <span class="meta-line">Line 9</span>
+        
+        
+          <span class="wcag-chip">WCAG 2.1.1 Keyboard (Level A) / 4.1.2 Name, Role, Value (Level A)</span>
+        
+      </div>
+      <div class="issue-title">Non-interactive &lt;div&gt; has click handler without keyboard accessibility</div>
+      
+        <pre>&lt;div class=&#34;pay-action&#34; @click=&#34;triggerCheckout&#34;&gt;Complete Purchase&lt;/div&gt;</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Screen readers announce a &lt;div&gt; as generic static content, and keyboard-only users cannot Tab to it or trigger it with Enter/Space unless a native &lt;button&gt; is used (or role, tabindex=&#34;0&#34;, and keydown handlers are explicitly wired).
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Replace &lt;div @click=&#34;...&#34;&gt; with a semantic &lt;button type=&#34;button&#34; @click=&#34;...&#34;&gt; element.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-high">high</span>
+        <span class="cat-badge">accessibility</span>
+        <span class="cat-badge">WCAG-1.3.1</span>
+        
+          <span class="meta-line">Line 5</span>
+        
+        
+          <span class="wcag-chip">WCAG 1.3.1 Info and Relationships (Level A) / 3.3.2 Labels or Instructions (Level A)</span>
+        
+      </div>
+      <div class="issue-title">Form control lacks an associated &lt;label&gt; or aria-label</div>
+      
+        <pre>&lt;input type=&#34;email&#34; v-model=&#34;customerEmail&#34; placeholder=&#34;Customer email&#34; /&gt;</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Placeholder text disappears as soon as a user types and is not reliably announced as a label by screen readers; programmatic labels also enlarge the clickable hit area.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Associate a `&lt;label for=&#34;field-id&#34;&gt;` with matching `id=&#34;field-id&#34;`, or add `aria-label`.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-medium">medium</span>
+        <span class="cat-badge">best_practice</span>
+        <span class="cat-badge">vue-no-untyped-props</span>
+        
+          <span class="meta-line">Line 17</span>
+        
+        
+      </div>
+      <div class="issue-title">Prop &#39;items&#39; is weakly typed (any)</div>
+      
+        <pre>const { items, isReady } = defineProps&lt;{ items: any; isReady?: boolean }&gt;()</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Using `any` or untyped array props disables compile-time prop checking in parent templates and hides runtime contract mismatches until production.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Declare strict TypeScript generics via `defineProps&lt;{ items: string }&gt;()`.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-medium">medium</span>
+        <span class="cat-badge">best_practice</span>
+        <span class="cat-badge">ts-no-explicit-any</span>
+        
+          <span class="meta-line">Line 22</span>
+        
+        
+      </div>
+      <div class="issue-title">Explicit `any` type bypasses TypeScript type safety</div>
+      
+        <pre>function triggerCheckout(meta: any) {</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> `any` silently disables type checking for every downstream assignment and property access, allowing `undefined` runtime crashes to slip past `vue-tsc`.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Replace `any` with a concrete interface, union type, generic parameter, or `unknown`.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-low">low</span>
+        <span class="cat-badge">best_practice</span>
+        <span class="cat-badge">vue-typed-emits</span>
+        
+          <span class="meta-line">Line 15</span>
+        
+        
+      </div>
+      <div class="issue-title">Component emits are declared with runtime strings instead of TypeScript payloads</div>
+      
+        <pre>emits: [&#39;checkout&#39;, &#39;cancel&#39;]</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Typed `defineEmits` documents expected event arguments and ensures parent `@eventName` listeners receive accurate autocomplete and type validation.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Use typed `defineEmits&lt;{ eventName: [payload: PayloadType] }&gt;()` syntax.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-medium">medium</span>
+        <span class="cat-badge">best_practice</span>
+        <span class="cat-badge">vue-props-reactivity-awareness</span>
+        
+          <span class="meta-line">Line 17</span>
+        
+        
+      </div>
+      <div class="issue-title">Destructured `defineProps()` used directly — verify reactive watch/composable usage</div>
+      
+        <pre>const { items, isReady } = defineProps&lt;{ items: any; isReady?: boolean }&gt;()</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Passing a destructured prop variable directly into `watch(label, ...)` or an external composable passes a static snapshot rather than a reactive source.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Keep `const props = defineProps&lt;...&gt;()` (or wrap with `toRefs(props)` / getter `() =&gt; prop` when passing to `watch` or composables).</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-high">high</span>
+        <span class="cat-badge">best_practice</span>
+        <span class="cat-badge">vue-no-reactive-destructure</span>
+        
+          <span class="meta-line">Line 19</span>
+        
+        
+      </div>
+      <div class="issue-title">Destructuring `reactive()` directly breaks Vue reactivity tracking</div>
+      
+        <pre>const { discountCode } = reactive({ discountCode: &#39;SAVE10&#39; })</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Plain JavaScript destructuring copies primitive values at setup time, severing Vue&#39;s Proxy connection so UI bindings stop updating when state changes.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Wrap the reactive object with `toRefs(state)` before destructuring, or use individual `ref()` values.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-medium">medium</span>
+        <span class="cat-badge">style</span>
+        <span class="cat-badge">vue-require-scoped-style</span>
+        
+          <span class="meta-line">Line 26</span>
+        
+        
+      </div>
+      <div class="issue-title">Component &lt;style&gt; block is unscoped and may leak global CSS rules</div>
+      
+        <pre></pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Unscoped styles in a component library bleed into sibling and child components across the entire application, causing fragile specificity wars.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Add the `scoped` attribute (`&lt;style scoped lang=&#34;scss&#34;&gt;`) or CSS Modules.</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-critical">critical</span>
+        <span class="cat-badge">accessibility</span>
+        <span class="cat-badge">WCAG-1.4.6</span>
+        
+          <span class="meta-line">Line 29</span>
+        
+        
+          <span class="wcag-chip">WCAG 1.4.6 Contrast (Enhanced) (Level AAA)</span>
+        
+      </div>
+      <div class="issue-title">Insufficient color contrast (2.68:1 &lt; 7.0:1) on &#39;.pay-action&#39;</div>
+      
+        <pre>.pay-action { color: #9e9e9e; background: #ffffff; }</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Computed deterministic luminance contrast between `#9e9e9e` and `#ffffff` is 2.68:1, which makes text difficult to read for users with low vision, color deficiencies, or high-glare screens.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Darken text color `#9e9e9e` or adjust background `#ffffff` so contrast reaches at least 7.0:1 (e.g., `#374151` or `#1f2937` on `#ffffff`).</pre>
+      
+    </article>
+    
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-high">high</span>
+        <span class="cat-badge">accessibility</span>
+        <span class="cat-badge">WCAG-2.4.7</span>
+        
+          <span class="meta-line">Line 31</span>
+        
+        
+          <span class="wcag-chip">WCAG 2.4.7 Focus Visible (Level AA)</span>
+        
+      </div>
+      <div class="issue-title">Focus outline suppressed (`outline: none`) without guaranteed visible replacement</div>
+      
+        <pre>&amp;:focus { outline: none; }</pre>
+      
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> Removing the browser&#39;s focus indicator leaves keyboard users unable to see which interactive element currently has focus as they Tab through the page.
+      </div>
+      
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>Use `:focus-visible` with a high-contrast custom ring (e.g., `outline: 2px solid #2563eb; outline-offset: 2px;`).</pre>
+      
+    </article>
+    
+  
+
+  <h2>3. Generated vitest Unit Test Skeleton</h2>
+  <pre>import { describe, it, expect, vi } from &#39;vitest&#39;
+import { mount } from &#39;@vue/test-utils&#39;
+import Checkoutcard from &#39;./CheckoutCard.vue&#39;
+
+describe(&#39;Checkoutcard&#39;, () =&gt; {
+    const defaultProps = {
+      items: &#39;items-sample&#39;,
+      isReady: true,
+    }
+
+  it(&#39;renders without crashing with default props&#39;, () =&gt; {
+    const wrapper = mount(Checkoutcard, { props: defaultProps })
+    expect(wrapper.exists()).toBe(true)
+  })
+
+  it(&#39;applies `items` prop accurately&#39;, () =&gt; {
+    const wrapper = mount(Checkoutcard, {
+      props: { ...defaultProps, items: &#39;items-sample&#39; },
+    })
+    expect(wrapper.props(&#39;items&#39;)).toEqual(&#39;items-sample&#39;)
+  })
+
+  it(&#39;applies `isReady` prop accurately&#39;, () =&gt; {
+    const wrapper = mount(Checkoutcard, {
+      props: { ...defaultProps, isReady: true },
+    })
+    expect(wrapper.props(&#39;isReady&#39;)).toEqual(true)
+  })
+
+  it(&#39;emits `checkout` event when triggered&#39;, async () =&gt; {
+    const wrapper = mount(Checkoutcard, { props: defaultProps })
+    wrapper.vm.$emit(&#39;checkout&#39;)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted(&#39;checkout&#39;)).toBeTruthy()
+  })
+
+  it(&#39;emits `cancel` event when triggered&#39;, async () =&gt; {
+    const wrapper = mount(Checkoutcard, { props: defaultProps })
+    wrapper.vm.$emit(&#39;cancel&#39;)
+    await wrapper.vm.$nextTick()
+    expect(wrapper.emitted(&#39;cancel&#39;)).toBeTruthy()
+  })
+
+  it(&#39;handles conditional branch `v-if=&#34;isReady&#34;`&#39;, async () =&gt; {
+    const wrapper = mount(Checkoutcard, { props: defaultProps })
+    expect(wrapper.html()).toBeTruthy()
+  })
+
+  it(&#39;handles conditional branch `v-else`&#39;, async () =&gt; {
+    const wrapper = mount(Checkoutcard, { props: defaultProps })
+    expect(wrapper.html()).toBeTruthy()
+  })
+
+  it(&#39;exposes keyboard-accessible interactive controls&#39;, () =&gt; {
+    const wrapper = mount(Checkoutcard, { props: defaultProps })
+    const buttons = wrapper.findAll(&#39;button&#39;)
+    buttons.forEach((btn) =&gt; {
+      expect(btn.text().trim().length &gt; 0 || Boolean(btn.attributes(&#39;aria-label&#39;))).toBe(true)
+    })
+  })
+})
+</pre>
+
+  <footer class="footer">
+    Generated by CompLens — AI-Powered Accessibility, Best-Practice &amp; Unit-Test Auditor for Vue 3, TypeScript &amp; SCSS
+  </footer>
+</body>
+</html>

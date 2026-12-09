@@ -1,0 +1,284 @@
+openapi: 3.1.0
+info:
+  title: CompLens — Intelligent UI Component Analysis & Code Review Assistant API
+  version: 1.0.0
+  description: >
+    REST & SSE API for CompLens: WCAG 2.1 AA accessibility auditing, Vue 3 / TypeScript / SCSS
+    best-practice verification, plain-language developer rationales, and Vitest/Jest unit test generation.
+servers:
+  - url: http://localhost:8080/api/v1
+    description: Local / Docker Compose Go Gin API Gateway
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+paths:
+  /health:
+    get:
+      summary: Gateway health check
+      responses:
+        "200":
+          description: Service healthy
+
+  /auth/register:
+    post:
+      summary: Register a developer account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, email, password]
+              properties:
+                full_name: { type: string, minLength: 2, maxLength: 120 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+      responses:
+        "201":
+          description: Account created with JWT access & refresh tokens
+        "409":
+          description: Email already registered
+
+  /auth/login:
+    post:
+      summary: Authenticate developer and obtain JWT pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+      responses:
+        "200":
+          description: Authenticated successfully
+
+  /auth/refresh:
+    post:
+      summary: Exchange refresh token for a fresh access/refresh token pair
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refresh_token]
+              properties:
+                refresh_token: { type: string }
+      responses:
+        "200":
+          description: Fresh token pair issued
+
+  /auth/me:
+    get:
+      summary: Current authenticated user profile
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: User profile
+
+  /settings/llm:
+    get:
+      summary: List saved LLM configurations (API keys returned masked only)
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: Saved configurations
+    post:
+      summary: Save a Remote BYOK, Local Ollama, or Offline AST configuration (AES-256-GCM encrypted)
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [label, provider_type, provider_name, model_name]
+              properties:
+                label: { type: string }
+                provider_type: { type: string, enum: [remote_api, local_ollama, offline_ast] }
+                provider_name: { type: string }
+                base_url: { type: string }
+                model_name: { type: string }
+                api_key: { type: string }
+                is_default: { type: boolean }
+      responses:
+        "201":
+          description: Encrypted LLM config stored
+
+  /settings/llm/{id}/default:
+    put:
+      summary: Mark a saved LLM configuration as default
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Default updated
+
+  /settings/llm/test:
+    post:
+      summary: Test LLM connectivity and auto-discover local Ollama models
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                config_id: { type: string, format: uuid }
+                provider_type: { type: string, enum: [remote_api, local_ollama, offline_ast] }
+                provider_name: { type: string }
+                base_url: { type: string }
+                model_name: { type: string }
+                api_key: { type: string }
+      responses:
+        "200":
+          description: Connectivity test result and discovered model list
+
+  /settings/llm/{id}:
+    delete:
+      summary: Delete a saved LLM configuration
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Deleted
+
+  /rules:
+    get:
+      summary: List built-in system presets and custom Vue/TS/WCAG rule profiles
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: Rule profile list
+    post:
+      summary: Create a custom rule profile
+      security: [{ BearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, wcag_level, test_runner, rules_json]
+              properties:
+                name: { type: string }
+                description: { type: string }
+                wcag_level: { type: string, enum: [A, AA, AAA] }
+                test_runner: { type: string, enum: [vitest, jest] }
+                rules_json: { type: object }
+      responses:
+        "201":
+          description: Rule profile created
+
+  /rules/{id}:
+    delete:
+      summary: Delete a user-created custom rule profile
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Deleted
+        "403":
+          description: System presets cannot be deleted
+
+  /audits:
+    post:
+      summary: Submit a .vue, .ts, or .scss component (JSON or multipart/form-data) and trigger async audit
+      security: [{ BearerAuth: [] }]
+      responses:
+        "202":
+          description: Audit job accepted and dispatched in background goroutine
+    get:
+      summary: Paginated audit history with score summaries and filters
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: query
+          name: page
+          schema: { type: integer, default: 1 }
+        - in: query
+          name: limit
+          schema: { type: integer, default: 20 }
+        - in: query
+          name: file_type
+          schema: { type: string, enum: [vue_sfc, typescript, scss] }
+        - in: query
+          name: status
+          schema: { type: string, enum: [PENDING, PARSING, ANALYZING, COMPLETED, FAILED] }
+        - in: query
+          name: search
+          schema: { type: string }
+      responses:
+        "200":
+          description: Paginated audit submissions
+
+  /audits/{id}:
+    get:
+      summary: Fetch full submission, audit report, normalized issues, AST IR, and generated test suite
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Complete audit detail
+
+  /audits/{id}/stream:
+    get:
+      summary: Server-Sent Events (SSE) stream of live audit pipeline stages
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: text/event-stream emitting `progress` events
+
+  /audits/{id}/export:
+    get:
+      summary: Export compliance report as standalone A4 HTML or Gotenberg-rendered PDF
+      security: [{ BearerAuth: [] }]
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, format: uuid }
+        - in: query
+          name: format
+          schema: { type: string, enum: [html, pdf], default: html }
+      responses:
+        "200":
+          description: Streamed HTML or PDF attachment
+
+  /analytics/trends:
+    get:
+      summary: Aggregated dashboard KPIs, chronological score trends, and top recurring rule violations
+      security: [{ BearerAuth: [] }]
+      responses:
+        "200":
+          description: Dashboard analytics payload

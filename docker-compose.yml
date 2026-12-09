@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: complens-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-complens}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-complens_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-complens}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./backend/migrations/000001_init_schema.up.sql:/docker-entrypoint-initdb.d/001_init_schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-complens} -d ${POSTGRES_DB:-complens}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  gotenberg:
+    image: gotenberg/gotenberg:9
+    container_name: complens-gotenberg
+    restart: unless-stopped
+    expose:
+      - "3000"
+
+  ai-service:
+    build:
+      context: ./ai-service
+      dockerfile: Dockerfile
+    container_name: complens-ai-service
+    restart: unless-stopped
+    environment:
+      OLLAMA_DEFAULT_BASE_URL: ${OLLAMA_DEFAULT_BASE_URL:-http://host.docker.internal:11434/v1}
+      OLLAMA_DEFAULT_MODEL: ${OLLAMA_DEFAULT_MODEL:-qwen2.5-coder:7b}
+    expose:
+      - "8000"
+    ports:
+      - "${AI_SERVICE_PORT:-8000}:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  go-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: complens-go-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ai-service:
+        condition: service_started
+      gotenberg:
+        condition: service_started
+    environment:
+      GO_API_PORT: 8080
+      GO_ENV: ${GO_ENV:-development}
+      DATABASE_URL: postgres://${POSTGRES_USER:-complens}:${POSTGRES_PASSWORD:-complens_dev_password}@postgres:5432/${POSTGRES_DB:-complens}?sslmode=disable
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      JWT_SECRET: ${JWT_SECRET:-replace-with-a-long-random-jwt-secret-min-32-chars}
+      JWT_ACCESS_TTL_MINUTES: ${JWT_ACCESS_TTL_MINUTES:-60}
+      JWT_REFRESH_TTL_HOURS: ${JWT_REFRESH_TTL_HOURS:-168}
+      APP_ENCRYPTION_KEY: ${APP_ENCRYPTION_KEY:-0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef}
+      AI_SERVICE_URL: http://ai-service:8000
+      AI_SERVICE_TIMEOUT_SECONDS: ${AI_SERVICE_TIMEOUT_SECONDS:-600}
+      GOTENBERG_URL: http://gotenberg:3000
+    ports:
+      - "${GO_API_PORT:-8080}:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-http://localhost:8080/api/v1}
+    container_name: complens-frontend
+    restart: unless-stopped
+    depends_on:
+      - go-api
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+
+volumes:
+  postgres_data:

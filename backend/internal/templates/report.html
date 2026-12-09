@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CompLens Compliance Report — {{ .Submission.ComponentName }}</title>
+  <style>
+    @page { size: A4; margin: 15mm; }
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #111827;
+      background: #ffffff;
+      margin: 0;
+      padding: 24px;
+      line-height: 1.55;
+      font-size: 13px;
+    }
+    .report-header {
+      border-bottom: 2px solid #1e293b;
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+    .brand-tag {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #2563eb;
+      margin-bottom: 4px;
+    }
+    h1 {
+      font-size: 22px;
+      margin: 0 0 6px 0;
+      color: #0f172a;
+    }
+    .meta-line {
+      color: #475569;
+      font-size: 12px;
+    }
+    .scores-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .score-card {
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 14px;
+      background: #f8fafc;
+      text-align: center;
+    }
+    .score-label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      color: #475569;
+      margin-bottom: 4px;
+    }
+    .score-value {
+      font-size: 28px;
+      font-weight: 800;
+      color: #0f172a;
+    }
+    .score-pass { color: #15803d; }
+    .score-warn { color: #b45309; }
+    .score-fail { color: #b91c1c; }
+    h2 {
+      font-size: 16px;
+      color: #0f172a;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 6px;
+      margin: 24px 0 12px 0;
+    }
+    .summary-box {
+      background: #f8fafc;
+      border-left: 4px solid #2563eb;
+      padding: 12px 16px;
+      border-radius: 4px;
+      white-space: pre-wrap;
+      margin-bottom: 18px;
+    }
+    .issue-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 14px;
+      page-break-inside: avoid;
+    }
+    .issue-header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .sev-critical { background: #fee2e2; color: #991b1b; }
+    .sev-high { background: #ffedd5; color: #9a3412; }
+    .sev-medium { background: #fef3c7; color: #92400e; }
+    .sev-low { background: #e0f2fe; color: #075985; }
+    .sev-info { background: #f1f5f9; color: #334155; }
+    .cat-badge {
+      background: #eef2ff;
+      color: #3730a3;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .wcag-chip {
+      background: #ecfdf5;
+      color: #065f46;
+      border: 1px solid #a7f3d0;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    .issue-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: #0f172a;
+      margin: 4px 0 8px 0;
+    }
+    .rationale-box {
+      background: #fffbeb;
+      border: 1px solid #fde68a;
+      border-radius: 6px;
+      padding: 8px 12px;
+      margin: 8px 0;
+      color: #78350f;
+    }
+    pre {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 10px 12px;
+      border-radius: 6px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11.5px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+      margin: 6px 0;
+    }
+    .fix-label {
+      font-weight: 600;
+      font-size: 12px;
+      color: #15803d;
+      margin-top: 8px;
+    }
+    .footer {
+      margin-top: 28px;
+      padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+      font-size: 11px;
+      color: #64748b;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <header class="report-header">
+    <div>
+      <div class="brand-tag">CompLens — Intelligent UI Component Audit Report</div>
+      <h1>{{ .Submission.ComponentName }}</h1>
+      <div class="meta-line">
+        File Type: <strong>{{ .Submission.FileType }}</strong> &bull;
+        Engine: <strong>{{ .Report.LLMProviderUsed }} ({{ .Report.LLMModelUsed }})</strong> &bull;
+        Duration: <strong>{{ .Report.ProcessingTimeMs }} ms</strong>
+      </div>
+    </div>
+    <div class="meta-line" style="text-align: right;">
+      <div>Generated: {{ .GeneratedAt }}</div>
+      <div>Report ID: {{ .Report.ID }}</div>
+    </div>
+  </header>
+
+  <section class="scores-grid">
+    <div class="score-card">
+      <div class="score-label">Overall Quality Score</div>
+      <div class="score-value {{ scoreClass .Report.OverallScore }}">{{ .Report.OverallScore }}/100</div>
+    </div>
+    <div class="score-card">
+      <div class="score-label">WCAG 2.1 Accessibility</div>
+      <div class="score-value {{ scoreClass .Report.AccessibilityScore }}">{{ .Report.AccessibilityScore }}/100</div>
+    </div>
+    <div class="score-card">
+      <div class="score-label">Vue 3 / TS Best Practices</div>
+      <div class="score-value {{ scoreClass .Report.BestPracticeScore }}">{{ .Report.BestPracticeScore }}/100</div>
+    </div>
+  </section>
+
+  <h2>1. Executive Summary</h2>
+  <div class="summary-box">{{ .Report.SummaryMarkdown }}</div>
+
+  <h2>2. Detailed Audit Findings ({{ len .Issues }})</h2>
+  {{ if eq (len .Issues) 0 }}
+    <p>No WCAG 2.1 or Vue/TypeScript violations were detected for the selected rule profile.</p>
+  {{ else }}
+    {{ range .Issues }}
+    <article class="issue-card">
+      <div class="issue-header">
+        <span class="badge sev-{{ .Severity }}">{{ .Severity }}</span>
+        <span class="cat-badge">{{ .Category }}</span>
+        <span class="cat-badge">{{ .RuleCode }}</span>
+        {{ if .LineStart }}
+          <span class="meta-line">Line {{ derefInt .LineStart }}{{ if and .LineEnd (ne (derefInt .LineStart) (derefInt .LineEnd)) }}–{{ derefInt .LineEnd }}{{ end }}</span>
+        {{ end }}
+        {{ if .WCAGCriterion }}
+          <span class="wcag-chip">{{ derefStr .WCAGCriterion }}</span>
+        {{ end }}
+      </div>
+      <div class="issue-title">{{ .Title }}</div>
+      {{ if .CodeSnippet }}
+        <pre>{{ derefStr .CodeSnippet }}</pre>
+      {{ end }}
+      <div class="rationale-box">
+        <strong>Why this matters:</strong> {{ .Rationale }}
+      </div>
+      {{ if .SuggestedFix }}
+        <div class="fix-label">Suggested Remediation:</div>
+        <pre>{{ derefStr .SuggestedFix }}</pre>
+      {{ end }}
+    </article>
+    {{ end }}
+  {{ end }}
+
+  <h2>3. Generated {{ .Report.TestFramework }} Unit Test Skeleton</h2>
+  <pre>{{ .Report.GeneratedTestCode }}</pre>
+
+  <footer class="footer">
+    Generated by CompLens — AI-Powered Accessibility, Best-Practice &amp; Unit-Test Auditor for Vue 3, TypeScript &amp; SCSS
+  </footer>
+</body>
+</html>
