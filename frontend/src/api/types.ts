@@ -1,6 +1,6 @@
 export type FileType = 'vue_sfc' | 'typescript' | 'scss'
 export type SeverityLevel = 'critical' | 'high' | 'medium' | 'low' | 'info'
-export type IssueCategory = 'accessibility' | 'best_practice' | 'style'
+export type IssueCategory = 'accessibility' | 'best_practice' | 'style' | 'compilation_error'
 export type WCAGLevel = 'A' | 'AA' | 'AAA'
 export type TestFramework = 'vitest' | 'jest'
 export type ProviderType = 'remote_api' | 'local_ollama' | 'offline_ast'
@@ -181,6 +181,17 @@ export interface AnalyticsTrends {
   score_timeline: ScorePoint[]
   top_issues: RecurringIssueStat[]
   severity_breakdown: Record<string, number>
+  model_agreement: ModelAgreementStat[]
+}
+
+export interface ModelAgreementStat {
+  provider: string
+  model: string
+  audits: number
+  tree_rule_types: number
+  confirmed_rule_types: number
+  agreement_pct: number
+  avg_extra_findings: number
 }
 
 export interface EphemeralLLMInput {

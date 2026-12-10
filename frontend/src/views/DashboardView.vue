@@ -57,6 +57,14 @@ const timelinePoints = computed(() => {
     .join(' ')
 })
 
+const modelAgreementRows = computed(() => auditStore.trends?.model_agreement ?? [])
+
+function agreementTone(pct: number): string {
+  if (pct >= 80) return 'tone-good'
+  if (pct >= 50) return 'tone-warn'
+  return 'tone-bad'
+}
+
 const totalPages = computed(() =>
   Math.max(1, Math.ceil(auditStore.history.total / auditStore.history.limit)),
 )
@@ -164,6 +172,77 @@ const totalPages = computed(() =>
       </div>
     </div>
 
+    <section
+      v-if="auditStore.trends"
+      class="chart-card agreement-card"
+      aria-labelledby="agreement-title"
+    >
+      <div class="agreement-head">
+        <div>
+          <h2 id="agreement-title">Model Agreement with Deterministic Tree</h2>
+          <p class="agreement-sub">
+            How often each LLM also reports the rule types that the Tree-sitter AST engine found
+            on the same code. The tree is the reference, so it scores 100%. Extra findings are
+            issues only the model reported; the tree did not confirm them.
+          </p>
+        </div>
+      </div>
+
+      <div v-if="modelAgreementRows.length === 0" class="muted-empty">
+        Run an audit with an LLM engine to compare its findings with the deterministic tree.
+      </div>
+
+      <div v-else class="table-scroll">
+        <table class="audit-table agreement-table">
+          <thead>
+            <tr>
+              <th scope="col">Model</th>
+              <th scope="col">Provider</th>
+              <th scope="col">Audits</th>
+              <th scope="col">Agreement with Tree</th>
+              <th scope="col">Extra Findings / Audit</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="baseline-row">
+              <td class="comp-cell">Deterministic AST Engine</td>
+              <td>Tree-sitter</td>
+              <td>—</td>
+              <td>
+                <div class="agree-cell">
+                  <span class="agree-bar" aria-hidden="true"><span style="width: 100%" /></span>
+                  <strong>100%</strong>
+                </div>
+              </td>
+              <td>0 (reference)</td>
+            </tr>
+            <tr v-for="row in modelAgreementRows" :key="`${row.provider}/${row.model}`">
+              <td class="comp-cell">
+                <code>{{ row.model }}</code>
+              </td>
+              <td>{{ row.provider }}</td>
+              <td>{{ row.audits }}</td>
+              <td>
+                <div class="agree-cell">
+                  <span
+                    class="agree-bar"
+                    role="img"
+                    :aria-label="`${row.agreement_pct}% agreement`"
+                  >
+                    <span :style="{ width: `${Math.min(100, row.agreement_pct)}%` }" />
+                  </span>
+                  <strong :class="agreementTone(row.agreement_pct)">
+                    {{ row.agreement_pct }}%
+                  </strong>
+                </div>
+              </td>
+              <td>{{ row.avg_extra_findings }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
     <section class="history-card" aria-label="Submitted component audits">
       <form class="filter-bar" @submit.prevent="applyFilters">
         <div class="f-group">
@@ -220,27 +299,27 @@ const totalPages = computed(() =>
           </thead>
           <tbody>
             <tr v-for="row in auditStore.history.items" :key="row.id">
-              <td class="comp-cell">{{ row.component_name }}</td>
-              <td><code>{{ row.file_type }}</code></td>
-              <td>
+              <td class="comp-cell" data-label="Component">{{ row.component_name }}</td>
+              <td data-label="Type"><code>{{ row.file_type }}</code></td>
+              <td data-label="Status">
                 <span class="st-badge" :class="`st-${row.status.toLowerCase()}`">
                   {{ row.status }}
                 </span>
               </td>
-              <td>
+              <td data-label="Overall">
                 <strong>{{ row.overall_score !== null ? `${row.overall_score}/100` : '—' }}</strong>
               </td>
-              <td>
+              <td data-label="WCAG">
                 {{ row.accessibility_score !== null ? `${row.accessibility_score}/100` : '—' }}
               </td>
-              <td>
+              <td data-label="Best Practice">
                 {{ row.best_practice_score !== null ? `${row.best_practice_score}/100` : '—' }}
               </td>
-              <td>{{ row.issues_count }}</td>
-              <td class="engine-cell">
+              <td data-label="Issues">{{ row.issues_count }}</td>
+              <td class="engine-cell" data-label="Engine">
                 {{ row.llm_model_used || '—' }}
               </td>
-              <td>
+              <td data-label="Report">
                 <RouterLink :to="`/audits/${row.id}`" class="view-link">Open Report</RouterLink>
               </td>
             </tr>
@@ -304,11 +383,11 @@ const totalPages = computed(() =>
 
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1rem;
 
   @media (max-width: 900px) {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -343,11 +422,11 @@ const totalPages = computed(() =>
 
 .analytics-grid {
   display: grid;
-  grid-template-columns: 1.2fr 1fr;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
   gap: 1rem;
 
   @media (max-width: 900px) {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -363,6 +442,68 @@ const totalPages = computed(() =>
     font-size: 1rem;
     color: var(--text-primary);
   }
+}
+
+.agreement-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.agreement-head h2 {
+  margin: 0 0 0.35rem 0;
+}
+
+.agreement-sub {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  color: var(--text-muted);
+  max-width: 760px;
+}
+
+.agree-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-width: 180px;
+}
+
+.agree-bar {
+  flex: 1;
+  height: 8px;
+  min-width: 80px;
+  background: var(--gauge-track);
+  border-radius: 999px;
+  overflow: hidden;
+
+  span {
+    display: block;
+    height: 100%;
+    background: var(--accent-focus);
+    border-radius: 999px;
+  }
+}
+
+.agree-cell strong {
+  min-width: 3.2rem;
+  text-align: right;
+}
+
+.tone-good {
+  color: var(--status-pass-text);
+}
+
+.tone-warn {
+  color: var(--status-warn-text);
+}
+
+.tone-bad {
+  color: var(--status-danger-text);
+}
+
+.baseline-row td {
+  background: var(--bg-muted);
 }
 
 .svg-chart-wrap svg {
@@ -383,6 +524,7 @@ const totalPages = computed(() =>
     justify-content: space-between;
     align-items: center;
     gap: 0.75rem;
+    min-width: 0;
     padding: 0.45rem 0.6rem;
     background: var(--bg-muted);
     border-radius: 0.45rem;
@@ -485,6 +627,66 @@ const totalPages = computed(() =>
   .engine-cell {
     color: var(--text-muted);
     font-size: 0.8rem;
+  }
+
+  td code {
+    overflow-wrap: normal;
+    white-space: nowrap;
+  }
+
+  @media (max-width: 720px) {
+    &,
+    tbody,
+    tr,
+    td {
+      display: block;
+      width: 100%;
+    }
+
+    thead {
+      display: none;
+    }
+
+    tr {
+      border: 1px solid var(--border-subtle);
+      border-radius: 0.6rem;
+      padding: 0.6rem 0.8rem;
+      margin-bottom: 0.75rem;
+      background: var(--bg-surface);
+    }
+
+    td {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.35rem 0;
+      border-bottom: none;
+      text-align: right;
+      min-width: 0;
+
+      &::before {
+        content: attr(data-label);
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        text-align: left;
+        flex-shrink: 0;
+      }
+    }
+
+    .comp-cell {
+      font-size: 0.95rem;
+      overflow-wrap: anywhere;
+      display: block;
+      text-align: left;
+      padding-bottom: 0.45rem;
+
+      &::before {
+        content: none;
+      }
+    }
   }
 }
 

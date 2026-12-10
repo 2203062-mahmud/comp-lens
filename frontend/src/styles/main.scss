@@ -165,4 +165,26 @@ body {
 
 code {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  overflow-wrap: anywhere;
+}
+
+/* Keep long code, URLs and rule names inside their containers instead of
+   pushing the page wider than the viewport. */
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
+}
+
+pre {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+/* Grid/flex children default to min-width: auto, which lets their content
+   stretch the parent. Allow them to shrink. */
+.app-main,
+.app-main > * {
+  min-width: 0;
 }

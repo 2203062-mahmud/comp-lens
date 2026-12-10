@@ -152,5 +152,16 @@ async function handleLogout(): Promise<void> {
   max-width: 1240px;
   width: 100%;
   margin: 0 auto;
+  box-sizing: border-box;
+}
+
+@media (max-width: 640px) {
+  .app-main {
+    padding: 1rem;
+  }
+
+  .app-header {
+    padding: 0.75rem 1rem;
+  }
 }
 </style>

@@ -154,7 +154,7 @@ async function handleSubmit(): Promise<void> {
 
 .mode-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.4rem;
   background: var(--bg-subtle);
   padding: 0.3rem;
