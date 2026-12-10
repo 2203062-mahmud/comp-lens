@@ -48,7 +48,7 @@ func (h *SSEHub) Publish(evt ProgressEvent) {
 }
 
 func (h *SSEHub) Subscribe(submissionID string) (chan ProgressEvent, func()) {
-	ch := make(chan ProgressEvent, 32)
+	ch := make(chan ProgressEvent, 128)
 
 	h.mu.Lock()
 	if _, ok := h.subscribers[submissionID]; !ok {
@@ -230,8 +230,18 @@ func (r *AuditRunner) runJob(job AuditJob) {
 		GeneratedTestCode:  resp.GeneratedTestCode,
 		TestFramework:      resp.TestFramework,
 		ProcessingTimeMs:   resp.ProcessingTimeMs,
+		DetIssueCount:      resp.DetIssueCount,
+		DetConfirmedCount:  resp.DetConfirmedCount,
+		LLMExtraCount:      resp.LLMExtraCount,
 	}
 
+	r.hub.Publish(ProgressEvent{
+		SubmissionID: subID,
+		Stage:        "PERSISTING",
+		Status:       "ANALYZING",
+		Percent:      98,
+		Message:      "Saving compliance report, issues and generated test spec...",
+	})
 	if _, saveErr := r.store.SaveAuditReportWithIssues(ctx, report, issues); saveErr != nil {
 		errStr := saveErr.Error()
 		log.Printf("[audit-runner] saving report for %s failed: %v", subID, saveErr)

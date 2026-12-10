@@ -75,7 +75,12 @@ type AuditReport struct {
 	GeneratedTestCode  string          `json:"generated_test_code"`
 	TestFramework      string          `json:"test_framework"`
 	ProcessingTimeMs   int             `json:"processing_time_ms"`
-	CreatedAt          time.Time       `json:"created_at"`
+	// Agreement with the deterministic tree. Nil for reports created before tracking
+	// or for engines that do not use an LLM.
+	DetIssueCount     *int      `json:"-"`
+	DetConfirmedCount *int      `json:"-"`
+	LLMExtraCount     *int      `json:"-"`
+	CreatedAt         time.Time `json:"created_at"`
 }
 
 type AuditIssue struct {
@@ -151,6 +156,19 @@ type AnalyticsTrends struct {
 	ScoreTimeline         []ScorePoint         `json:"score_timeline"`
 	TopIssues             []RecurringIssueStat `json:"top_issues"`
 	SeverityBreakdown     map[string]int       `json:"severity_breakdown"`
+	ModelAgreement        []ModelAgreementStat `json:"model_agreement"`
+}
+
+// ModelAgreementStat compares one LLM model's findings with the deterministic tree
+// across completed audits. Agreement is the share of tree rule types the model also reported.
+type ModelAgreementStat struct {
+	Provider           string  `json:"provider"`
+	Model              string  `json:"model"`
+	Audits             int     `json:"audits"`
+	TreeRuleTypes      int     `json:"tree_rule_types"`
+	ConfirmedRuleTypes int     `json:"confirmed_rule_types"`
+	AgreementPct       float64 `json:"agreement_pct"`
+	AvgExtraFindings   float64 `json:"avg_extra_findings"`
 }
 
 type Store interface {

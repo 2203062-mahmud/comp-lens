@@ -17,7 +17,7 @@ type MemoryStore struct {
 	llmConfigs  map[string]UserLLMConfig
 	rules       map[string]RuleProfile
 	submissions map[string]Submission
-	reports     map[string]AuditReport // keyed by submission_id
+	reports     map[string]AuditReport  // keyed by submission_id
 	issues      map[string][]AuditIssue // keyed by report_id
 }
 
@@ -410,10 +410,14 @@ func (s *MemoryStore) GetAnalyticsTrends(_ context.Context, userID string) (Anal
 		ScoreTimeline:     make([]ScorePoint, 0),
 		TopIssues:         make([]RecurringIssueStat, 0),
 		SeverityBreakdown: map[string]int{"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0},
+		ModelAgreement:    make([]ModelAgreementStat, 0),
 	}
 
 	var sumOverall, sumA11y, sumBP int
 	ruleAgg := make(map[string]*RecurringIssueStat)
+	type modelKey struct{ provider, model string }
+	modelAgg := make(map[modelKey]*ModelAgreementStat)
+	modelExtra := make(map[modelKey]int)
 
 	for _, sub := range s.submissions {
 		if sub.UserID != userID {
@@ -433,6 +437,22 @@ func (s *MemoryStore) GetAnalyticsTrends(_ context.Context, userID string) (Anal
 				BestPracticeScore:  rep.BestPracticeScore,
 				CreatedAt:          sub.CreatedAt,
 			})
+			if rep.DetIssueCount != nil && *rep.DetIssueCount > 0 {
+				key := modelKey{rep.LLMProviderUsed, rep.LLMModelUsed}
+				ma, exists := modelAgg[key]
+				if !exists {
+					ma = &ModelAgreementStat{Provider: key.provider, Model: key.model}
+					modelAgg[key] = ma
+				}
+				ma.Audits++
+				ma.TreeRuleTypes += *rep.DetIssueCount
+				if rep.DetConfirmedCount != nil {
+					ma.ConfirmedRuleTypes += *rep.DetConfirmedCount
+				}
+				if rep.LLMExtraCount != nil {
+					modelExtra[key] += *rep.LLMExtraCount
+				}
+			}
 			for _, iss := range s.issues[rep.ID] {
 				trends.SeverityBreakdown[iss.Severity]++
 				stat, exists := ruleAgg[iss.RuleCode]
@@ -449,6 +469,20 @@ func (s *MemoryStore) GetAnalyticsTrends(_ context.Context, userID string) (Anal
 			}
 		}
 	}
+
+	for key, ma := range modelAgg {
+		if ma.TreeRuleTypes > 0 {
+			ma.AgreementPct = math.Round(float64(ma.ConfirmedRuleTypes)/float64(ma.TreeRuleTypes)*1000) / 10
+		}
+		ma.AvgExtraFindings = math.Round(float64(modelExtra[key])/float64(ma.Audits)*10) / 10
+		trends.ModelAgreement = append(trends.ModelAgreement, *ma)
+	}
+	sort.Slice(trends.ModelAgreement, func(i, j int) bool {
+		if trends.ModelAgreement[i].Audits != trends.ModelAgreement[j].Audits {
+			return trends.ModelAgreement[i].Audits > trends.ModelAgreement[j].Audits
+		}
+		return trends.ModelAgreement[i].Model < trends.ModelAgreement[j].Model
+	})
 
 	if trends.CompletedAudits > 0 {
 		n := float64(trends.CompletedAudits)

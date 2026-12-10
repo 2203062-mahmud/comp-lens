@@ -80,8 +80,17 @@ CREATE TABLE IF NOT EXISTS audit_issues (
     code_snippet    TEXT,
     suggested_fix   TEXT,
     rationale       TEXT NOT NULL,
-    wcag_criterion  VARCHAR(50)
+    wcag_criterion  TEXT
 );
+
+-- Agreement with the deterministic AST tree (NULL for older reports and non-LLM engines)
+ALTER TABLE audit_reports ADD COLUMN IF NOT EXISTS det_issue_count INT;
+ALTER TABLE audit_reports ADD COLUMN IF NOT EXISTS det_confirmed_count INT;
+ALTER TABLE audit_reports ADD COLUMN IF NOT EXISTS llm_extra_count INT;
+
+-- Widen wcag_criterion on databases created before it became TEXT
+-- (deterministic labels like "WCAG 1.3.1 ... / 3.3.2 ..." exceed 50 chars).
+ALTER TABLE audit_issues ALTER COLUMN wcag_criterion TYPE TEXT;
 
 CREATE INDEX IF NOT EXISTS idx_submissions_user_created ON submissions(user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_issues_report_cat ON audit_issues(report_id, category, severity);

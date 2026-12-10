@@ -300,7 +300,7 @@ CREATE TABLE audit_issues (
     code_snippet    TEXT,
     suggested_fix   TEXT,
     rationale       TEXT NOT NULL,                        -- Plain-language educational explanation
-    wcag_criterion  VARCHAR(50)                           -- Nullable, populated for accessibility issues
+    wcag_criterion  TEXT                                  -- Nullable, populated for accessibility issues
 );
 
 CREATE INDEX idx_submissions_user_created ON submissions(user_id, created_at DESC);

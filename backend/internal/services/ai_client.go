@@ -61,6 +61,9 @@ type AnalyzeResponsePayload struct {
 	GeneratedTestCode  string                `json:"generated_test_code"`
 	TestFramework      string                `json:"test_framework"`
 	ProcessingTimeMs   int                   `json:"processing_time_ms"`
+	DetIssueCount      *int                  `json:"det_issue_count"`
+	DetConfirmedCount  *int                  `json:"det_confirmed_count"`
+	LLMExtraCount      *int                  `json:"llm_extra_count"`
 }
 
 type LLMTestRequestPayload struct {

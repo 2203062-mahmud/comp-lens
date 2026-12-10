@@ -459,19 +459,23 @@ func (s *PostgresStore) SaveAuditReportWithIssues(ctx context.Context, report Au
 		INSERT INTO audit_reports (
 			submission_id, llm_provider_used, llm_model_used,
 			accessibility_score, best_practice_score, overall_score,
-			summary_markdown, ast_ir_json, generated_test_code, test_framework, processing_time_ms
+			summary_markdown, ast_ir_json, generated_test_code, test_framework, processing_time_ms,
+			det_issue_count, det_confirmed_count, llm_extra_count
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 		RETURNING id, submission_id, llm_provider_used, llm_model_used,
 		          accessibility_score, best_practice_score, overall_score,
-		          summary_markdown, ast_ir_json, generated_test_code, test_framework, processing_time_ms, created_at
+		          summary_markdown, ast_ir_json, generated_test_code, test_framework, processing_time_ms,
+		          det_issue_count, det_confirmed_count, llm_extra_count, created_at
 	`, report.SubmissionID, report.LLMProviderUsed, report.LLMModelUsed,
 		report.AccessibilityScore, report.BestPracticeScore, report.OverallScore,
 		report.SummaryMarkdown, astJSON, report.GeneratedTestCode, report.TestFramework, report.ProcessingTimeMs,
+		report.DetIssueCount, report.DetConfirmedCount, report.LLMExtraCount,
 	).Scan(
 		&saved.ID, &saved.SubmissionID, &saved.LLMProviderUsed, &saved.LLMModelUsed,
 		&saved.AccessibilityScore, &saved.BestPracticeScore, &saved.OverallScore,
-		&saved.SummaryMarkdown, &saved.ASTIRJSON, &saved.GeneratedTestCode, &saved.TestFramework, &saved.ProcessingTimeMs, &saved.CreatedAt,
+		&saved.SummaryMarkdown, &saved.ASTIRJSON, &saved.GeneratedTestCode, &saved.TestFramework, &saved.ProcessingTimeMs,
+		&saved.DetIssueCount, &saved.DetConfirmedCount, &saved.LLMExtraCount, &saved.CreatedAt,
 	)
 	if err != nil {
 		return AuditReport{}, err
@@ -506,13 +510,15 @@ func (s *PostgresStore) GetAuditReportBySubmission(ctx context.Context, submissi
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, submission_id, llm_provider_used, llm_model_used,
 		       accessibility_score, best_practice_score, overall_score,
-		       summary_markdown, ast_ir_json, generated_test_code, test_framework, processing_time_ms, created_at
+		       summary_markdown, ast_ir_json, generated_test_code, test_framework, processing_time_ms,
+		       det_issue_count, det_confirmed_count, llm_extra_count, created_at
 		FROM audit_reports
 		WHERE submission_id = $1
 	`, submissionID).Scan(
 		&rep.ID, &rep.SubmissionID, &rep.LLMProviderUsed, &rep.LLMModelUsed,
 		&rep.AccessibilityScore, &rep.BestPracticeScore, &rep.OverallScore,
-		&rep.SummaryMarkdown, &rep.ASTIRJSON, &rep.GeneratedTestCode, &rep.TestFramework, &rep.ProcessingTimeMs, &rep.CreatedAt,
+		&rep.SummaryMarkdown, &rep.ASTIRJSON, &rep.GeneratedTestCode, &rep.TestFramework, &rep.ProcessingTimeMs,
+		&rep.DetIssueCount, &rep.DetConfirmedCount, &rep.LLMExtraCount, &rep.CreatedAt,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil, nil
@@ -560,6 +566,7 @@ func (s *PostgresStore) GetAnalyticsTrends(ctx context.Context, userID string) (
 		ScoreTimeline:     make([]ScorePoint, 0),
 		TopIssues:         make([]RecurringIssueStat, 0),
 		SeverityBreakdown: map[string]int{"critical": 0, "high": 0, "medium": 0, "low": 0, "info": 0},
+		ModelAgreement:    make([]ModelAgreementStat, 0),
 	}
 
 	err := s.pool.QueryRow(ctx, `
@@ -631,6 +638,36 @@ func (s *PostgresStore) GetAnalyticsTrends(ctx context.Context, userID string) (
 			return trends, err
 		}
 		trends.SeverityBreakdown[sev] = cnt
+	}
+
+	// Agreement with the deterministic tree, per LLM model (audits that recorded tracking data)
+	mRows, err := s.pool.Query(ctx, `
+		SELECT r.llm_provider_used, r.llm_model_used,
+		       COUNT(*),
+		       COALESCE(SUM(r.det_issue_count), 0),
+		       COALESCE(SUM(r.det_confirmed_count), 0),
+		       COALESCE(AVG(r.llm_extra_count), 0)
+		FROM audit_reports r
+		JOIN submissions s ON s.id = r.submission_id
+		WHERE s.user_id = $1 AND s.status = 'COMPLETED'
+		  AND r.det_issue_count IS NOT NULL AND r.det_issue_count > 0
+		GROUP BY r.llm_provider_used, r.llm_model_used
+		ORDER BY COUNT(*) DESC, r.llm_model_used ASC
+	`, userID)
+	if err != nil {
+		return trends, err
+	}
+	defer mRows.Close()
+	for mRows.Next() {
+		var st ModelAgreementStat
+		if err := mRows.Scan(&st.Provider, &st.Model, &st.Audits, &st.TreeRuleTypes, &st.ConfirmedRuleTypes, &st.AvgExtraFindings); err != nil {
+			return trends, err
+		}
+		if st.TreeRuleTypes > 0 {
+			st.AgreementPct = math.Round(float64(st.ConfirmedRuleTypes)/float64(st.TreeRuleTypes)*1000) / 10
+		}
+		st.AvgExtraFindings = math.Round(st.AvgExtraFindings*10) / 10
+		trends.ModelAgreement = append(trends.ModelAgreement, st)
 	}
 
 	// Top recurring rule violations
