@@ -294,9 +294,10 @@ export const api = {
     }
 
     es.addEventListener('progress', handleProgress)
+    // Keep the stream open on transient errors: EventSource reconnects by itself and the
+    // server replays the latest event, so progress stays in sync with the server.
     es.onerror = (err) => {
       onError?.(err)
-      es.close()
     }
 
     return () => {

@@ -39,15 +39,12 @@ export const useAuditStore = defineStore('audits', () => {
   const error = ref<string | null>(null)
 
   let activeUnsubscribe: (() => void) | null = null
-  let pollTimer: ReturnType<typeof setInterval> | null = null
-  let cadenceTimer: ReturnType<typeof setInterval> | null = null
+  let reconcileTimer: ReturnType<typeof setInterval> | null = null
   let lastBackendEventAt = 0
 
-  function recordProgress(evt: ProgressEvent, fromBackend = true): void {
+  function recordProgress(evt: ProgressEvent): void {
     activeProgress.value = evt
-    if (fromBackend) {
-      lastBackendEventAt = Date.now()
-    }
+    lastBackendEventAt = Date.now()
     const prev = progressLogs.value[progressLogs.value.length - 1]
     if (!prev || prev.message !== evt.message || prev.stage !== evt.stage) {
       progressLogs.value.push({
@@ -67,13 +64,9 @@ export const useAuditStore = defineStore('audits', () => {
       activeUnsubscribe()
       activeUnsubscribe = null
     }
-    if (pollTimer) {
-      clearInterval(pollTimer)
-      pollTimer = null
-    }
-    if (cadenceTimer) {
-      clearInterval(cadenceTimer)
-      cadenceTimer = null
+    if (reconcileTimer) {
+      clearInterval(reconcileTimer)
+      reconcileTimer = null
     }
   }
 
@@ -108,120 +101,68 @@ export const useAuditStore = defineStore('audits', () => {
     }
   }
 
+  // Progress is driven only by the server's event stream. The stream reconnects by itself
+  // and the server replays the latest event, so the UI never guesses a stage. A slow
+  // reconciliation check only acts when the stream has been silent for a long time and
+  // the server reports a final state.
+  const RECONCILE_AFTER_SILENCE_MS = 15000
+  const FINAL_STATE_HOLD_MS = 900
+
   function trackSubmissionProgress(
     submissionId: string,
     onCompleted?: (submissionId: string) => void,
   ): void {
     stopLiveTracking()
     lastBackendEventAt = Date.now()
+    let finished = false
 
     const finish = async (id: string) => {
+      if (finished) return
+      finished = true
+      stopLiveTracking()
+      // Keep the completed state on screen briefly so the final step is visible.
+      await new Promise((resolve) => setTimeout(resolve, FINAL_STATE_HOLD_MS))
+      await fetchAuditDetail(id)
+      submitting.value = false
+      onCompleted?.(id)
+    }
+
+    const fail = (message: string) => {
       stopLiveTracking()
       submitting.value = false
-      await fetchAuditDetail(id)
-      onCompleted?.(id)
+      error.value = message
+      void fetchAuditDetail(submissionId, false)
     }
 
     activeUnsubscribe = api.subscribeAuditProgress(
       submissionId,
       (evt) => {
-        recordProgress(evt, true)
+        recordProgress(evt)
         if (evt.status === 'COMPLETED') {
           void finish(submissionId)
         } else if (evt.status === 'FAILED') {
-          stopLiveTracking()
-          submitting.value = false
-          error.value = evt.error || 'Audit failed'
-          void fetchAuditDetail(submissionId, false)
+          fail(evt.error || 'Audit failed')
         }
       },
       () => {
-        // Resilient polling continues smoothly if SSE disconnects
+        // Network drops are handled by the stream's automatic reconnect.
       },
     )
 
-    // Smooth formal phase progression during long local LLM inference windows (e.g., cold VRAM load)
-    const fallbackStages: Array<{ pct: number; stage: string; msg: string }> = [
-      {
-        pct: 22,
-        stage: 'PARSING',
-        msg: 'Splitting SFC blocks and constructing Tree-sitter syntax trees (Template, TypeScript, SCSS)...',
-      },
-      {
-        pct: 36,
-        stage: 'STATIC_PRECHECK',
-        msg: 'Computing deterministic WCAG 2.1 luminance contrast ratios and static AST rule checks...',
-      },
-      {
-        pct: 54,
-        stage: 'WCAG_AUDIT',
-        msg: 'Executing semantic WCAG 2.1 accessibility and ARIA role reasoning pass on configured LLM...',
-      },
-      {
-        pct: 70,
-        stage: 'BEST_PRACTICES',
-        msg: 'Auditing Vue 3 Composition API reactivity, TypeScript prop/emit types, and style scoping...',
-      },
-      {
-        pct: 84,
-        stage: 'TEST_GEN',
-        msg: 'Synthesizing runnable unit test specification (@vue/test-utils) for props, events, and branches...',
-      },
-      {
-        pct: 92,
-        stage: 'FINALIZING',
-        msg: 'Awaiting final model completion and reconciling compliance scores...',
-      },
-    ]
-
-    cadenceTimer = setInterval(() => {
-      const cur = activeProgress.value
-      if (!cur || cur.status === 'COMPLETED' || cur.status === 'FAILED') return
-      // Only advance synthetic sub-step if backend stream has been quiet for >= 3.5s (e.g. cold model load)
-      if (Date.now() - lastBackendEventAt < 3500) return
-
-      const nextStep = fallbackStages.find((s) => s.pct > cur.percent)
-      if (nextStep) {
-        recordProgress(
-          {
-            submission_id: submissionId,
-            stage: nextStep.stage,
-            status: 'ANALYZING',
-            percent: nextStep.pct,
-            message: nextStep.msg,
-            timestamp: new Date().toISOString(),
-          },
-          false,
-        )
-      }
-    }, 4000)
-
-    pollTimer = setInterval(async () => {
+    reconcileTimer = setInterval(async () => {
+      if (Date.now() - lastBackendEventAt < RECONCILE_AFTER_SILENCE_MS) return
       try {
         const detail = await api.getAudit(submissionId)
         currentDetail.value = detail
         if (detail.submission.status === 'COMPLETED') {
-          recordProgress(
-            {
-              submission_id: submissionId,
-              stage: 'COMPLETED',
-              status: 'COMPLETED',
-              percent: 100,
-              message: 'Audit pipeline completed — compliance report ready.',
-              timestamp: new Date().toISOString(),
-            },
-            true,
-          )
           await finish(submissionId)
         } else if (detail.submission.status === 'FAILED') {
-          stopLiveTracking()
-          submitting.value = false
-          error.value = detail.submission.error_message || 'Audit failed'
+          fail(detail.submission.error_message || 'Audit failed')
         }
       } catch {
-        // ignore transient poll errors
+        // Transient errors are retried on the next tick.
       }
-    }, 1800)
+    }, 10000)
   }
 
   async function fetchHistory(params: {
