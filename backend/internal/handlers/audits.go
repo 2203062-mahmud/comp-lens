@@ -62,6 +62,32 @@ func inferFileType(filename, explicit string) (string, error) {
 	}
 }
 
+// CheckSource detects the language of the code and returns any compile-level errors.
+func (h *APIHandler) CheckSource(c *gin.Context) {
+	var req services.SourceCheckPayload
+	// JSON escaping can grow the body well past the source size, so allow headroom.
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4*maxSourceSizeBytes)
+	if err := c.ShouldBindJSON(&req); err != nil || strings.TrimSpace(req.SourceCode) == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "source_code is required"})
+		return
+	}
+	if len(req.SourceCode) > maxSourceSizeBytes {
+		c.JSON(http.StatusRequestEntityTooLarge, gin.H{"error": "source_code exceeds 512 KB limit"})
+		return
+	}
+	checker, ok := h.deps.Analyzer.(services.SourceChecker)
+	if !ok {
+		c.JSON(http.StatusNotImplemented, gin.H{"error": "code checking is not available"})
+		return
+	}
+	result, err := checker.CheckSource(c.Request.Context(), req)
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "code check service is unreachable"})
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
 func (h *APIHandler) SubmitAudit(c *gin.Context) {
 	userID := c.GetString(middleware.ContextUserIDKey)
 

@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { Compartment, EditorState, type Extension } from '@codemirror/state'
-import { EditorView, keymap, lineNumbers, highlightActiveLine } from '@codemirror/view'
+import {
+  Decoration,
+  EditorView,
+  highlightActiveLine,
+  keymap,
+  lineNumbers,
+  placeholder as placeholderText,
+} from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { defaultHighlightStyle, syntaxHighlighting } from '@codemirror/language'
 import { vue } from '@codemirror/lang-vue'
@@ -17,16 +24,21 @@ const props = withDefaults(
     fileType?: FileType
     readOnly?: boolean
     ariaLabel?: string
+    placeholder?: string
+    errorLines?: number[]
   }>(),
   {
     fileType: 'vue_sfc',
     readOnly: false,
     ariaLabel: 'Component source code editor',
+    placeholder: '',
+    errorLines: () => [],
   },
 )
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  paste: []
 }>()
 
 const themeStore = useThemeStore()
@@ -35,6 +47,26 @@ let view: EditorView | null = null
 const langCompartment = new Compartment()
 const readOnlyCompartment = new Compartment()
 const themeCompartment = new Compartment()
+const errorCompartment = new Compartment()
+
+function errorExtension(lines: number[]): Extension {
+  return EditorView.decorations.of((editor) => {
+    const marks = [...new Set(lines)]
+      .filter((n) => n >= 1 && n <= editor.state.doc.lines)
+      .sort((a, b) => a - b)
+      .map((n) => Decoration.line({ class: 'cm-error-line' }).range(editor.state.doc.line(n).from))
+    return Decoration.set(marks)
+  })
+}
+
+function focusLine(line: number): void {
+  if (!view || line < 1 || line > view.state.doc.lines) return
+  const { from } = view.state.doc.line(line)
+  view.dispatch({ selection: { anchor: from }, effects: EditorView.scrollIntoView(from, { y: 'center' }) })
+  view.focus()
+}
+
+defineExpose({ focusLine })
 
 const lightEditorTheme = EditorView.theme(
   {
@@ -88,6 +120,14 @@ onMounted(() => {
       langCompartment.of(getLanguageExtension(props.fileType)),
       readOnlyCompartment.of(EditorState.readOnly.of(props.readOnly)),
       EditorView.contentAttributes.of({ 'aria-label': props.ariaLabel }),
+      placeholderText(props.placeholder),
+      errorCompartment.of(errorExtension(props.errorLines)),
+      EditorView.domEventHandlers({
+        paste: () => {
+          emit('paste')
+          return false
+        },
+      }),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           const next = update.state.doc.toString()
@@ -116,6 +156,11 @@ watch(
       })
     }
   },
+)
+
+watch(
+  () => props.errorLines,
+  (lines) => view?.dispatch({ effects: errorCompartment.reconfigure(errorExtension(lines)) }),
 )
 
 watch(
@@ -167,8 +212,13 @@ onBeforeUnmount(() => {
   min-height: 360px;
 
   :deep(.cm-editor) {
-    height: 390px;
+    height: var(--editor-height, 390px);
     font-size: 0.88rem;
+  }
+
+  :deep(.cm-error-line) {
+    background: var(--status-danger-bg);
+    box-shadow: inset 3px 0 0 var(--status-danger-stroke);
   }
 
   :deep(.cm-scroller) {

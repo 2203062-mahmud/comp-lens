@@ -210,3 +210,18 @@ export interface SubmitAuditPayload {
   llm_config_id?: string
   ephemeral_llm?: EphemeralLLMInput
 }
+
+export interface SourceCheckIssue {
+  rule_code: string
+  title: string
+  line_start: number | null
+  rationale: string
+  suggested_fix: string | null
+}
+
+export interface SourceCheckResult {
+  valid: boolean
+  file_type: FileType | null
+  line_count: number
+  issues: SourceCheckIssue[]
+}

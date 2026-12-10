@@ -78,6 +78,7 @@ func SetupRouter(deps ServerDeps) *gin.Engine {
 			protected.DELETE("/rules/:id", h.DeleteRule)
 
 			protected.POST("/audits", h.SubmitAudit)
+			protected.POST("/audits/check", h.CheckSource)
 			protected.GET("/audits", h.ListAudits)
 			protected.GET("/audits/:id", h.GetAudit)
 			protected.GET("/audits/:id/stream", h.StreamAuditProgress)

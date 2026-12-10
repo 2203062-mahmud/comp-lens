@@ -7,6 +7,7 @@ from fastapi.responses import StreamingResponse
 from app.llm.pipeline import run_analysis_pipeline, run_analysis_pipeline_stream
 from app.llm.provider import fetch_ollama_models, test_llm_connection
 from app.parsers.ir_builder import build_component_ir
+from app.parsers.source_check import check_source
 from app.schemas.audit import (
     AnalyzeRequest,
     AnalyzeResponse,
@@ -16,6 +17,8 @@ from app.schemas.audit import (
     LLMTestConnectionResponse,
     OllamaModelsRequest,
     ParseRequest,
+    SourceCheckRequest,
+    SourceCheckResponse,
 )
 
 app = FastAPI(title="CompLens AI & Parsing Service", version="1.1.0")
@@ -50,6 +53,12 @@ async def internal_parse(payload: ParseRequest) -> ComponentIR:
         )
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"AST parsing failed: {exc}") from exc
+
+
+@app.post("/internal/check", response_model=SourceCheckResponse)
+async def internal_check(payload: SourceCheckRequest) -> SourceCheckResponse:
+    """Detect the language and report compile-level errors before an audit is allowed."""
+    return check_source(payload.filename, payload.source_code)
 
 
 @app.post("/internal/analyze", response_model=AnalyzeResponse)

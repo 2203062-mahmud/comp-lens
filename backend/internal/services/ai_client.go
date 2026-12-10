@@ -89,6 +89,23 @@ type AnalyzerClient interface {
 	TestConnection(ctx context.Context, req LLMTestRequestPayload) (*LLMTestResponsePayload, error)
 }
 
+type SourceCheckPayload struct {
+	Filename   string `json:"filename"`
+	SourceCode string `json:"source_code"`
+}
+
+type SourceCheckResult struct {
+	Valid     bool                  `json:"valid"`
+	FileType  *string               `json:"file_type"`
+	LineCount int                   `json:"line_count"`
+	Issues    []AnalyzeIssuePayload `json:"issues"`
+}
+
+// SourceChecker validates code before an audit is started.
+type SourceChecker interface {
+	CheckSource(ctx context.Context, req SourceCheckPayload) (*SourceCheckResult, error)
+}
+
 type StreamingAnalyzerClient interface {
 	AnalyzerClient
 	AnalyzeStream(
@@ -250,6 +267,33 @@ func (c *HTTPAnalyzerClient) TestConnection(ctx context.Context, req LLMTestRequ
 	var out LLMTestResponsePayload
 	if err := json.Unmarshal(respBytes, &out); err != nil {
 		return nil, fmt.Errorf("decode llm test response: %w", err)
+	}
+	return &out, nil
+}
+
+func (c *HTTPAnalyzerClient) CheckSource(ctx context.Context, req SourceCheckPayload) (*SourceCheckResult, error) {
+	bodyBytes, err := json.Marshal(req)
+	if err != nil {
+		return nil, fmt.Errorf("marshal check request: %w", err)
+	}
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/internal/check", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, err
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.httpClient.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("call ai-service /internal/check: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return nil, fmt.Errorf("ai-service /internal/check returned HTTP %d", resp.StatusCode)
+	}
+
+	var out SourceCheckResult
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return nil, fmt.Errorf("decode ai-service check response: %w", err)
 	}
 	return &out, nil
 }

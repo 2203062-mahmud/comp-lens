@@ -9,6 +9,7 @@ import type {
   ProviderStatusItem,
   ProviderType,
   RuleProfile,
+  SourceCheckResult,
   Submission,
   SubmitAuditPayload,
   TestFramework,
@@ -194,6 +195,12 @@ export const api = {
   deleteRule: (id: string) =>
     requestJSON<{ status: string }>(`/rules/${id}`, {
       method: 'DELETE',
+    }),
+
+  checkSource: (filename: string, source_code: string) =>
+    requestJSON<SourceCheckResult>('/audits/check', {
+      method: 'POST',
+      body: JSON.stringify({ filename, source_code }),
     }),
 
   submitAuditJSON: (payload: SubmitAuditPayload) =>

@@ -8,10 +8,12 @@ const props = withDefaults(
     progress: ProgressEvent
     logs?: PipelineLogEntry[]
     engineLabel?: string
+    fileName?: string
   }>(),
   {
     logs: () => [],
     engineLabel: 'Hybrid AST + AI Pipeline',
+    fileName: undefined,
   },
 )
 
@@ -28,43 +30,43 @@ const PHASES: PipelinePhaseSpec[] = [
     id: 'init',
     matchStages: ['PENDING', 'INITIALIZING'],
     minPercent: 0,
-    title: '1. Provider & Runtime Initialization',
-    description: 'Verifying execution configuration, credentials, and model readiness.',
+    title: 'Preparing the engine',
+    description: 'Checking settings and model availability.',
   },
   {
     id: 'parsing',
     matchStages: ['PARSING'],
     minPercent: 18,
-    title: '2. SFC Splitting & Tree-sitter AST Extraction',
-    description: 'Constructing line-mapped syntax trees for Template, TypeScript, and SCSS.',
+    title: 'Reading the code structure',
+    description: 'Mapping template, script and styles line by line.',
   },
   {
     id: 'static',
     matchStages: ['STATIC_PRECHECK'],
     minPercent: 32,
-    title: '3. Deterministic WCAG Luminance & Static Analysis',
-    description: 'Evaluating exact sRGB color contrast ratios and baseline AST rule assertions.',
+    title: 'Running rule checks',
+    description: 'Colour contrast, keyboard access and Vue rules.',
   },
   {
     id: 'reasoning',
     matchStages: ['WCAG_AUDIT', 'BEST_PRACTICES', 'ANALYZING'],
     minPercent: 45,
-    title: '4. Semantic Accessibility & Vue/TS AI Reasoning',
-    description: 'Auditing ARIA semantics, keyboard navigation, Vue 3 reactivity, and TS types.',
+    title: 'Reviewing accessibility and code quality',
+    description: 'ARIA semantics, reactivity and TypeScript types.',
   },
   {
     id: 'tests',
     matchStages: ['TEST_GEN'],
     minPercent: 78,
-    title: '5. Unit Test Specification Synthesis',
-    description: 'Generating runnable Vitest / Jest (@vue/test-utils) scaffolding.',
+    title: 'Writing unit tests',
+    description: 'Building a runnable Vitest / Jest skeleton.',
   },
   {
     id: 'finalize',
-    matchStages: ['FINALIZING', 'COMPLETED'],
+    matchStages: ['FINALIZING', 'PERSISTING', 'COMPLETED'],
     minPercent: 93,
-    title: '6. Compliance Scoring & Report Persistence',
-    description: 'Computing weighted quality scores and storing normalized audit artifacts.',
+    title: 'Scoring and saving the report',
+    description: 'Calculating the final scores.',
   },
 ]
 
@@ -112,386 +114,270 @@ function phaseState(index: number): 'done' | 'active' | 'pending' {
   return 'pending'
 }
 
-const recentLogs = computed(() => props.logs.slice(-4))
+const RING = 2 * Math.PI * 54
 </script>
 
 <template>
-  <section class="pipeline-monitor" role="status" aria-live="polite">
-    <header class="monitor-header">
-      <div class="header-left">
-        <div class="title-row">
-          <span class="pulse-dot" aria-hidden="true" />
-          <strong class="monitor-title">Automated Component Audit Pipeline</strong>
-          <span class="engine-badge">{{ engineLabel }}</span>
-        </div>
-        <p class="active-operation">{{ progress.message }}</p>
+  <section class="audit-run" role="status" aria-live="polite">
+    <div class="run-summary">
+      <div
+        class="ring"
+        role="progressbar"
+        aria-label="Audit progress"
+        aria-valuemin="0"
+        aria-valuemax="100"
+        :aria-valuenow="progress.percent"
+      >
+        <svg viewBox="0 0 120 120" aria-hidden="true">
+          <circle cx="60" cy="60" r="54" class="ring-track" />
+          <circle
+            cx="60"
+            cy="60"
+            r="54"
+            class="ring-fill"
+            :stroke-dasharray="RING"
+            :stroke-dashoffset="RING * (1 - progress.percent / 100)"
+          />
+        </svg>
+        <strong>{{ progress.percent }}<small>%</small></strong>
       </div>
 
-      <div class="header-metrics">
-        <div class="metric-box">
-          <span class="metric-lbl">Elapsed</span>
-          <code class="metric-val">{{ formattedElapsed }}</code>
-        </div>
-        <div class="metric-box">
-          <span class="metric-lbl">Progress</span>
-          <strong class="metric-val accent">{{ progress.percent }}%</strong>
-        </div>
-      </div>
-    </header>
-
-    <div
-      class="progress-bar-track"
-      role="progressbar"
-      :aria-valuenow="progress.percent"
-      aria-valuemin="0"
-      aria-valuemax="100"
-      aria-label="Audit pipeline completion percentage"
-    >
-      <div class="progress-bar-fill" :style="{ width: `${progress.percent}%` }" />
+      <h2>{{ progress.status === 'COMPLETED' ? 'Audit complete' : 'Auditing' }}
+        <span v-if="fileName">{{ fileName }}</span>
+      </h2>
+      <p class="current">{{ progress.message }}</p>
+      <p class="meta">{{ engineLabel }} · {{ formattedElapsed }} elapsed</p>
     </div>
 
-    <ol class="phase-grid">
-      <li
-        v-for="(phase, idx) in PHASES"
-        :key="phase.id"
-        class="phase-item"
-        :class="`is-${phaseState(idx)}`"
-      >
-        <div class="phase-icon" aria-hidden="true">
-          <svg
-            v-if="phaseState(idx) === 'done'"
-            viewBox="0 0 20 20"
-            width="15"
-            height="15"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2.4"
-          >
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 10.5l3.5 3.5 7.5-8" />
-          </svg>
-          <span v-else-if="phaseState(idx) === 'active'" class="spinner-ring" />
-          <span v-else class="step-dot" />
-        </div>
-
-        <div class="phase-body">
-          <div class="phase-top-line">
-            <span class="phase-title">{{ phase.title }}</span>
-            <span class="phase-state-label">
-              {{
-                phaseState(idx) === 'done'
-                  ? 'Completed'
-                  : phaseState(idx) === 'active'
-                    ? 'In Progress'
-                    : 'Queued'
-              }}
-            </span>
-          </div>
-          <p class="phase-desc">
-            {{ phaseState(idx) === 'active' ? progress.message : phase.description }}
-          </p>
-        </div>
+    <ol class="steps">
+      <li v-for="(phase, idx) in PHASES" :key="phase.id" :class="`is-${phaseState(idx)}`">
+        <span class="marker" aria-hidden="true">
+          <template v-if="phaseState(idx) === 'done'">✓</template>
+          <span v-else-if="phaseState(idx) === 'active'" class="spinner" />
+          <template v-else>{{ idx + 1 }}</template>
+        </span>
+        <span class="step-text">
+          <strong>{{ phase.title }}</strong>
+          <span>{{ phase.description }}</span>
+        </span>
       </li>
     </ol>
 
-    <div v-if="recentLogs.length > 0" class="telemetry-log" aria-label="Execution telemetry log">
-      <div class="log-heading">Pipeline Execution Log</div>
-      <div v-for="(entry, i) in recentLogs" :key="i" class="log-row">
-        <code class="log-time">[{{ entry.timeLabel }}]</code>
-        <code class="log-stage">{{ entry.stage }}</code>
-        <span class="log-msg">{{ entry.message }}</span>
+    <details v-if="logs.length > 0" class="log">
+      <summary>Activity log</summary>
+      <div v-for="(entry, i) in logs" :key="i" class="log-row">
+        <code>{{ entry.timeLabel }}</code>
+        <span>{{ entry.message }}</span>
       </div>
-    </div>
+    </details>
   </section>
 </template>
 
 <style scoped lang="scss">
-.pipeline-monitor {
-  background: var(--bg-surface);
-  border: 1px solid var(--accent-soft-border);
-  border-radius: 0.85rem;
-  padding: 1.2rem 1.35rem;
-  box-shadow: var(--shadow-card);
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.monitor-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.55rem;
-}
-
-.pulse-dot {
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: var(--accent-focus);
-  box-shadow: 0 0 0 4px var(--accent-soft-bg);
-  animation: pulse-glow 1.6s infinite ease-in-out;
-}
-
-.monitor-title {
-  font-size: 1rem;
-  color: var(--text-primary);
-}
-
-.engine-badge {
-  background: var(--accent-soft-bg);
-  border: 1px solid var(--accent-soft-border);
-  color: var(--accent-text);
-  font-size: 0.74rem;
-  font-weight: 700;
-  padding: 0.14rem 0.55rem;
-  border-radius: 999px;
-}
-
-.active-operation {
-  margin: 0.35rem 0 0 0;
-  font-size: 0.88rem;
-  color: var(--text-secondary);
-}
-
-.header-metrics {
-  display: flex;
-  gap: 0.75rem;
-}
-
-.metric-box {
-  background: var(--bg-muted);
-  border: 1px solid var(--border-subtle);
-  border-radius: 0.5rem;
-  padding: 0.35rem 0.7rem;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-
-  .metric-lbl {
-    font-size: 0.68rem;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-    color: var(--text-muted);
-  }
-
-  .metric-val {
-    font-size: 0.95rem;
-    font-weight: 800;
-    color: var(--text-primary);
-
-    &.accent {
-      color: var(--accent-text);
-    }
-  }
-}
-
-.progress-bar-track {
-  height: 9px;
-  background: var(--bg-subtle);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.progress-bar-fill {
-  height: 100%;
-  background: linear-gradient(90deg, var(--accent-primary), var(--accent-focus));
-  border-radius: 999px;
-  transition: width 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.phase-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+.audit-run {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 0.65rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 2rem;
+  align-items: center;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 1rem;
+  box-shadow: var(--shadow-card);
+  padding: 2rem;
+  min-width: 0;
+}
 
-  @media (max-width: 860px) {
-    grid-template-columns: 1fr;
+.run-summary {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  min-width: 0;
+
+  h2 {
+    margin: 0.75rem 0 0;
+    font-size: 1.25rem;
+    overflow-wrap: anywhere;
+  }
+
+  p {
+    margin: 0;
+    overflow-wrap: anywhere;
   }
 }
 
-.phase-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.7rem;
-  padding: 0.7rem 0.85rem;
-  border-radius: 0.55rem;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-muted);
-  transition:
-    border-color 0.2s ease,
-    background-color 0.2s ease;
+.current {
+  color: var(--text-secondary);
+  font-size: 0.92rem;
+  min-height: 2.8em;
+}
 
-  &.is-done {
-    border-color: var(--status-pass-border);
+.meta {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+}
 
-    .phase-icon {
-      background: var(--status-pass-bg);
-      color: var(--status-pass-text);
-    }
+.ring {
+  position: relative;
+  width: 11rem;
+  height: 11rem;
 
-    .phase-state-label {
-      color: var(--status-pass-text);
-    }
+  svg {
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
   }
 
-  &.is-active {
-    border-color: var(--accent-soft-border);
-    background: var(--accent-soft-bg);
-
-    .phase-icon {
-      background: var(--bg-surface);
-      color: var(--accent-focus);
-    }
-
-    .phase-title {
-      color: var(--text-primary);
-    }
-
-    .phase-state-label {
-      color: var(--accent-text);
-    }
+  circle {
+    fill: none;
+    stroke-width: 8;
   }
 
-  &.is-pending {
-    opacity: 0.68;
+  .ring-track {
+    stroke: var(--gauge-track);
+  }
 
-    .phase-icon {
-      background: var(--bg-subtle);
-    }
+  .ring-fill {
+    stroke: var(--accent-primary);
+    stroke-linecap: round;
+    transition: stroke-dashoffset 0.45s ease;
+  }
 
-    .phase-state-label {
+  strong {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    grid-auto-flow: column;
+    align-items: baseline;
+    font-size: 2.6rem;
+
+    small {
+      font-size: 1rem;
       color: var(--text-muted);
     }
   }
 }
 
-.phase-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  margin-top: 0.1rem;
-}
-
-.spinner-ring {
-  width: 13px;
-  height: 13px;
-  border: 2px solid currentColor;
-  border-right-color: transparent;
-  border-radius: 50%;
-  animation: spin-360 0.8s linear infinite;
-}
-
-.step-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-
-.phase-body {
-  flex: 1;
+.steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
   min-width: 0;
+
+  li {
+    position: relative;
+    display: flex;
+    gap: 0.9rem;
+    padding-bottom: 1.1rem;
+  }
+
+  // Line joining one step to the next.
+  li:not(:last-child)::before {
+    content: '';
+    position: absolute;
+    left: 0.9rem;
+    top: 1.9rem;
+    bottom: 0.1rem;
+    width: 2px;
+    background: var(--border-strong);
+  }
+
+  li.is-done::before {
+    background: var(--status-pass-stroke);
+  }
+
+  li:last-child {
+    padding-bottom: 0;
+  }
 }
 
-.phase-top-line {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 0.5rem;
-}
-
-.phase-title {
-  font-size: 0.82rem;
-  font-weight: 700;
-  color: var(--text-primary);
-}
-
-.phase-state-label {
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+.marker {
+  width: 1.9rem;
+  height: 1.9rem;
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 2px solid var(--border-strong);
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--text-muted);
+
+  .is-done & {
+    background: var(--status-pass-bg);
+    border-color: var(--status-pass-stroke);
+    color: var(--status-pass-text);
+  }
+
+  .is-active & {
+    border-color: var(--accent-primary);
+    background: var(--accent-soft-bg);
+  }
 }
 
-.phase-desc {
-  margin: 0.2rem 0 0 0;
-  font-size: 0.76rem;
-  color: var(--text-secondary);
-  line-height: 1.4;
+.spinner {
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 50%;
+  border: 2px solid var(--accent-primary);
+  border-right-color: transparent;
+  animation: spin 0.8s linear infinite;
 }
 
-.telemetry-log {
-  background: var(--bg-code);
-  color: var(--text-code);
-  border: 1px solid var(--border-subtle);
-  border-radius: 0.55rem;
-  padding: 0.65rem 0.85rem;
-  font-size: 0.76rem;
+.step-text {
   display: flex;
   flex-direction: column;
-  gap: 0.28rem;
+  min-width: 0;
+  font-size: 0.9rem;
+
+  span {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .is-pending & strong {
+    color: var(--text-muted);
+    font-weight: 500;
+  }
 }
 
-.log-heading {
-  font-size: 0.68rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  color: #94a3b8;
-  margin-bottom: 0.15rem;
+.log {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.75rem;
+  font-size: 0.78rem;
+
+  summary {
+    cursor: pointer;
+    color: var(--accent-text);
+    font-weight: 600;
+  }
 }
 
 .log-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  line-height: 1.4;
+  gap: 0.75rem;
+  padding-top: 0.35rem;
+  color: var(--text-secondary);
 
-  .log-time {
-    color: #64748b;
-  }
-
-  .log-stage {
-    color: #60a5fa;
-    font-weight: 700;
-    min-width: 118px;
-  }
-
-  .log-msg {
-    color: #e2e8f0;
+  span {
+    min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
-@keyframes spin-360 {
+@keyframes spin {
   to {
     transform: rotate(360deg);
   }
 }
 
-@keyframes pulse-glow {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
+@media (max-width: 780px) {
+  .audit-run {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 1.25rem;
   }
 }
 </style>
