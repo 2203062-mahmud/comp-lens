@@ -1,16 +1,34 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { AuditIssue } from '@/api/types'
 
 const props = defineProps<{
   issue: AuditIssue
+  expanded?: boolean
 }>()
 
 const emit = defineEmits<{
   jumpToLine: [line: number]
 }>()
 
+const open = ref(Boolean(props.expanded))
+watch(
+  () => props.expanded,
+  (value) => {
+    open.value = Boolean(value)
+  },
+)
+
 const copiedFix = ref(false)
+
+const lineLabel = computed(() => {
+  const { line_start: start, line_end: end } = props.issue
+  if (!start) return ''
+  return end && end !== start ? `Lines ${start}–${end}` : `Line ${start}`
+})
+
+// Findings carry markdown-style backticks; hide them in display (copy keeps the original).
+const plain = (text: string | null) => (text ?? '').replace(/`/g, '')
 
 async function copySuggestedFix(): Promise<void> {
   if (!props.issue.suggested_fix) return
@@ -23,241 +41,251 @@ async function copySuggestedFix(): Promise<void> {
 </script>
 
 <template>
-  <article class="issue-card" :class="`sev-border-${issue.severity}`">
-    <header class="issue-top">
-      <div class="badges">
-        <span class="sev-pill" :class="`sev-${issue.severity}`">{{ issue.severity }}</span>
-        <span class="cat-pill">{{ issue.category.replace('_', ' ') }}</span>
-        <code class="rule-code">{{ issue.rule_code }}</code>
-        <span v-if="issue.wcag_criterion" class="wcag-pill">{{ issue.wcag_criterion }}</span>
+  <article class="finding" :class="[`sev-${issue.severity}`, { open }]">
+    <button type="button" class="row" :aria-expanded="open" @click="open = !open">
+      <span class="sev-tag">{{ issue.severity }}</span>
+      <span class="main">
+        <span class="title">{{ plain(issue.title) }}</span>
+        <span class="sub">
+          {{ issue.rule_code }}
+          <template v-if="issue.wcag_criterion"> · {{ issue.wcag_criterion }}</template>
+        </span>
+      </span>
+      <span class="line">{{ lineLabel }}</span>
+      <span class="chevron" aria-hidden="true">›</span>
+    </button>
+
+    <div v-show="open" class="body">
+      <p class="why">{{ plain(issue.rationale) }}</p>
+
+      <div v-if="issue.code_snippet || issue.suggested_fix" class="compare">
+        <section v-if="issue.code_snippet" class="pane pane-before">
+          <header>Your code</header>
+          <pre><code>{{ issue.code_snippet }}</code></pre>
+        </section>
+        <section v-if="issue.suggested_fix" class="pane pane-after">
+          <header>
+            How to fix
+            <button type="button" class="link" @click="copySuggestedFix">
+              {{ copiedFix ? 'Copied' : 'Copy' }}
+            </button>
+          </header>
+          <pre><code>{{ plain(issue.suggested_fix) }}</code></pre>
+        </section>
       </div>
 
       <button
         v-if="issue.line_start"
         type="button"
-        class="line-btn"
+        class="link line-btn"
         @click="emit('jumpToLine', issue.line_start)"
       >
-        Line {{ issue.line_start
-        }}<template v-if="issue.line_end && issue.line_end !== issue.line_start"
-          >–{{ issue.line_end }}</template
-        >
+        Show {{ lineLabel.toLowerCase() }} in source →
       </button>
-    </header>
-
-    <h3 class="issue-title">{{ issue.title }}</h3>
-
-    <div v-if="issue.code_snippet" class="code-panel">
-      <div class="panel-caption">Flagged Source</div>
-      <pre><code>{{ issue.code_snippet }}</code></pre>
-    </div>
-
-    <div class="rationale-callout">
-      <strong>Why this matters (Developer Rationale):</strong>
-      <p>{{ issue.rationale }}</p>
-    </div>
-
-    <div v-if="issue.suggested_fix" class="fix-panel">
-      <div class="fix-header">
-        <span class="panel-caption">Suggested Remediation</span>
-        <button type="button" class="copy-btn" @click="copySuggestedFix">
-          {{ copiedFix ? 'Copied!' : 'Copy Fix' }}
-        </button>
-      </div>
-      <pre><code>{{ issue.suggested_fix }}</code></pre>
     </div>
   </article>
 </template>
 
 <style scoped lang="scss">
-.issue-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-strong);
-  border-left-width: 5px;
-  border-radius: 0.65rem;
-  padding: 1.1rem 1.25rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
+.finding {
+  --tone: var(--border-strong);
+  --tone-bg: var(--bg-subtle);
+  --tone-text: var(--text-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  min-width: 0;
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  &.sev-critical {
+    --tone-bg: var(--status-danger-bg);
+    --tone-text: var(--status-danger-text);
+  }
+  &.sev-high {
+    --tone-bg: var(--sev-high-bg);
+    --tone-text: var(--sev-high-text);
+  }
+  &.sev-medium {
+    --tone-bg: var(--status-warn-bg);
+    --tone-text: var(--status-warn-text);
+  }
+  &.sev-low {
+    --tone-bg: var(--sev-low-bg);
+    --tone-text: var(--sev-low-text);
+  }
+
+  &.open {
+    background: var(--bg-muted);
+  }
 }
 
-.sev-border-critical {
-  border-left-color: #ef4444;
-}
-.sev-border-high {
-  border-left-color: #f97316;
-}
-.sev-border-medium {
-  border-left-color: #eab308;
-}
-.sev-border-low {
-  border-left-color: #38bdf8;
-}
-.sev-border-info {
-  border-left-color: #64748b;
-}
-
-.issue-top {
-  display: flex;
+.row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr) auto 1rem;
   align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.badges {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.45rem;
-}
-
-.sev-pill {
-  padding: 0.15rem 0.55rem;
-  border-radius: 999px;
-  font-size: 0.72rem;
-  font-weight: 700;
-  text-transform: uppercase;
-}
-
-.sev-critical {
-  background: var(--status-danger-bg);
-  color: var(--status-danger-text);
-}
-.sev-high {
-  background: var(--sev-high-bg);
-  color: var(--sev-high-text);
-}
-.sev-medium {
-  background: var(--status-warn-bg);
-  color: var(--status-warn-text);
-}
-.sev-low {
-  background: var(--sev-low-bg);
-  color: var(--sev-low-text);
-}
-.sev-info {
-  background: var(--bg-subtle);
-  color: var(--text-secondary);
-}
-
-.cat-pill {
-  background: var(--cat-pill-bg);
-  color: var(--cat-pill-text);
-  padding: 0.15rem 0.5rem;
-  border-radius: 0.35rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-  text-transform: capitalize;
-}
-
-.rule-code {
-  background: var(--bg-subtle);
+  gap: 0.9rem;
+  padding: 0.75rem 1rem;
+  background: none;
+  border: none;
+  text-align: left;
   color: var(--text-primary);
-  padding: 0.15rem 0.45rem;
-  border-radius: 0.3rem;
-  font-size: 0.76rem;
-}
-
-.wcag-pill {
-  background: var(--wcag-pill-bg);
-  color: var(--wcag-pill-text);
-  border: 1px solid var(--wcag-pill-border);
-  padding: 0.15rem 0.5rem;
-  border-radius: 0.35rem;
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.line-btn {
-  background: var(--bg-muted);
-  border: 1px solid var(--border-strong);
-  color: var(--text-primary);
-  font-size: 0.78rem;
-  font-weight: 600;
-  padding: 0.25rem 0.6rem;
-  border-radius: 0.35rem;
+  font: inherit;
   cursor: pointer;
 
   &:hover {
-    background: var(--bg-hover);
+    background: var(--bg-subtle);
   }
 
   &:focus-visible {
     outline: 2px solid var(--accent-focus);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 }
 
-.issue-title {
-  margin: 0;
-  font-size: 1rem;
-  color: var(--text-primary);
+.sev-tag {
+  justify-self: start;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.35rem;
+  background: var(--tone-bg);
+  color: var(--tone-text);
 }
 
-.rationale-callout {
-  background: var(--rationale-bg);
-  border: 1px solid var(--rationale-border);
-  border-radius: 0.5rem;
-  padding: 0.7rem 0.9rem;
-  color: var(--rationale-text);
-  font-size: 0.88rem;
-
-  p {
-    margin: 0.3rem 0 0 0;
-    line-height: 1.5;
-  }
-}
-
-.code-panel,
-.fix-panel {
+.main {
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-
-  pre {
-    margin: 0;
-    background: var(--bg-code);
-    color: var(--text-code);
-    border: 1px solid var(--border-subtle);
-    padding: 0.65rem 0.85rem;
-    border-radius: 0.45rem;
-    overflow-x: auto;
-    font-size: 0.82rem;
-    line-height: 1.45;
-  }
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
-.fix-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.title {
+  font-size: 0.92rem;
+  font-weight: 600;
 }
 
-.panel-caption {
+.sub {
   font-size: 0.76rem;
-  font-weight: 700;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
-.copy-btn {
-  background: var(--accent-soft-bg);
-  border: 1px solid var(--accent-soft-border);
-  color: var(--accent-text);
-  font-size: 0.76rem;
-  font-weight: 600;
-  padding: 0.2rem 0.55rem;
-  border-radius: 0.35rem;
+.line {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chevron {
+  font-size: 1.2rem;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.open .chevron {
+  transform: rotate(90deg);
+}
+
+.body {
+  padding: 0.2rem 1rem 1rem 7.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  min-width: 0;
+}
+
+.why {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 0.75rem;
+}
+
+.pane {
+  min-width: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.55rem;
+  overflow: hidden;
+  background: var(--bg-surface);
+
+  header {
+    display: flex;
+    justify-content: space-between;
+    padding: 0.35rem 0.75rem;
+    font-size: 0.74rem;
+    font-weight: 700;
+  }
+
+  pre {
+    margin: 0;
+    padding: 0.7rem 0.75rem;
+    background: var(--bg-code);
+    color: var(--text-code);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+}
+
+.pane-before header {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-text);
+}
+
+.pane-after header {
+  background: var(--status-pass-bg);
+  color: var(--status-pass-text);
+}
+
+.link {
+  background: none;
+  border: none;
+  padding: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: inherit;
   cursor: pointer;
 
   &:hover {
-    opacity: 0.9;
+    text-decoration: underline;
+  }
+}
+
+.line-btn {
+  align-self: flex-start;
+  color: var(--accent-text);
+}
+
+@media (max-width: 640px) {
+  .row {
+    grid-template-columns: minmax(0, 1fr) 1rem;
+    gap: 0.35rem 0.6rem;
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--accent-focus);
-    outline-offset: 2px;
+  .sev-tag,
+  .main,
+  .line {
+    grid-column: 1;
+  }
+
+  .chevron {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+
+  .body {
+    padding-left: 1rem;
   }
 }
 </style>

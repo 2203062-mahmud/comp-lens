@@ -33,10 +33,98 @@ type reportTemplateData struct {
 	Report      database.AuditReport
 	Issues      []database.AuditIssue
 	GeneratedAt string
+
+	Groups         []issueGroup
+	SeverityCounts []severityCount
+	Notes          []string
+	DoesNotCompile bool
+}
+
+type numberedIssue struct {
+	database.AuditIssue
+	Number int
+}
+
+type issueGroup struct {
+	Label  string
+	Issues []numberedIssue
+}
+
+type severityCount struct {
+	Name  string
+	Count int
+}
+
+var severityOrder = []string{"critical", "high", "medium", "low", "info"}
+
+// groupIssues orders findings by category and then severity, numbering them across groups
+// so the overview table and the detail cards can refer to the same item.
+func groupIssues(issues []database.AuditIssue) []issueGroup {
+	categories := []struct{ id, label string }{
+		{"compilation_error", "Compilation errors"},
+		{"accessibility", "Accessibility"},
+		{"best_practice", "Vue & TypeScript"},
+		{"style", "Styles"},
+	}
+	groups := make([]issueGroup, 0, len(categories))
+	number := 0
+	for _, c := range categories {
+		group := issueGroup{Label: c.label}
+		for _, severity := range severityOrder {
+			for _, issue := range issues {
+				if issue.Category == c.id && issue.Severity == severity {
+					number++
+					group.Issues = append(group.Issues, numberedIssue{AuditIssue: issue, Number: number})
+				}
+			}
+		}
+		if len(group.Issues) > 0 {
+			groups = append(groups, group)
+		}
+	}
+	return groups
+}
+
+func countSeverities(issues []database.AuditIssue) []severityCount {
+	counts := make([]severityCount, 0, len(severityOrder))
+	for _, severity := range severityOrder {
+		n := 0
+		for _, issue := range issues {
+			if issue.Severity == severity {
+				n++
+			}
+		}
+		counts = append(counts, severityCount{Name: severity, Count: n})
+	}
+	return counts
+}
+
+// reviewerNotes returns free-form model commentary. Generated summaries only repeat the
+// scores already shown in the report, so they are dropped.
+func reviewerNotes(summary string) []string {
+	var lines []string
+	for _, line := range strings.Split(summary, "\n") {
+		if !strings.HasPrefix(line, ">") {
+			lines = append(lines, strings.TrimLeft(line, "# "))
+		}
+	}
+	body := strings.Join(lines, "\n")
+	if strings.Contains(body, "**Quality Gate Status:**") || strings.Contains(body, "Compilation Failed") {
+		return nil
+	}
+	body = strings.NewReplacer("**", "", "`", "").Replace(body)
+	var notes []string
+	for _, paragraph := range strings.Split(body, "\n\n") {
+		if p := strings.TrimSpace(paragraph); p != "" {
+			notes = append(notes, p)
+		}
+	}
+	return notes
 }
 
 func NewExporter(gotenbergURL string, templatePath string) (*Exporter, error) {
 	funcMap := template.FuncMap{
+		"plain": func(text string) string { return strings.ReplaceAll(text, "`", "") },
 		"scoreClass": func(score int) string {
 			if score >= 85 {
 				return "score-pass"
@@ -111,6 +199,15 @@ func (e *Exporter) RenderHTML(sub database.Submission, rep database.AuditReport,
 		Report:      rep,
 		Issues:      issues,
 		GeneratedAt: time.Now().UTC().Format("2006-01-02 15:04 UTC"),
+
+		Groups:         groupIssues(issues),
+		SeverityCounts: countSeverities(issues),
+		Notes:          reviewerNotes(rep.SummaryMarkdown),
+	}
+	for _, issue := range issues {
+		if issue.Category == "compilation_error" {
+			data.DoesNotCompile = true
+		}
 	}
 	if err := e.tmpl.Execute(&buf, data); err != nil {
 		return nil, fmt.Errorf("execute report template: %w", err)
