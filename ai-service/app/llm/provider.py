@@ -1,3 +1,4 @@
+import logging
 import time
 from pathlib import Path
 from urllib.parse import urlparse, urlunparse
@@ -8,6 +9,8 @@ from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 
 from app.schemas.audit import LLMRuntimeConfig, LLMTestConnectionRequest, LLMTestConnectionResponse
+
+logger = logging.getLogger("llm.diagnostics")
 
 PROVIDER_DEFAULT_BASE_URLS: dict[str, str] = {
     "openai": "https://api.openai.com/v1",
@@ -57,13 +60,38 @@ def resolve_base_url(provider_type: str, provider_name: str, base_url: str) -> s
     return PROVIDER_DEFAULT_BASE_URLS.get(key, "https://api.openai.com/v1")
 
 
+async def _log_llm_response(response: httpx.Response) -> None:
+    """Log finish_reason, token usage and status of every chat completion (diagnostics only)."""
+    if "/chat/completions" not in str(response.request.url):
+        return
+    await response.aread()
+    try:
+        data = response.json()
+        choice = (data.get("choices") or [{}])[0]
+        usage = data.get("usage") or {}
+        content = (choice.get("message") or {}).get("content") or ""
+        logger.warning(
+            "LLM response status=%s finish_reason=%s prompt_tokens=%s completion_tokens=%s content_chars=%d",
+            response.status_code,
+            choice.get("finish_reason"),
+            usage.get("prompt_tokens"),
+            usage.get("completion_tokens"),
+            len(content),
+        )
+    except (ValueError, AttributeError, TypeError):
+        logger.warning("LLM response status=%s body=%s", response.status_code, response.text[:500])
+
+
 def build_openai_compatible_model(cfg: LLMRuntimeConfig) -> OpenAIChatModel:
     """Create a PydanticAI OpenAIChatModel targeting either Remote BYOK or Local Ollama."""
     resolved_url = resolve_base_url(cfg.provider_type, cfg.provider_name, cfg.base_url)
     api_key = (cfg.api_key or "").strip() or "ollama"
 
     connect_timeout = 5.0 if cfg.provider_type == "local_ollama" else 15.0
-    http_client = httpx.AsyncClient(timeout=httpx.Timeout(160.0, connect=connect_timeout))
+    http_client = httpx.AsyncClient(
+        timeout=httpx.Timeout(160.0, connect=connect_timeout),
+        event_hooks={"response": [_log_llm_response]},
+    )
     openai_client = AsyncOpenAI(
         base_url=resolved_url,
         api_key=api_key,
@@ -71,7 +99,13 @@ def build_openai_compatible_model(cfg: LLMRuntimeConfig) -> OpenAIChatModel:
         http_client=http_client,
     )
     provider = OpenAIProvider(openai_client=openai_client)
-    return OpenAIChatModel(cfg.model_name, provider=provider)
+    # Don't send `response_format=json_object`: Groq then rejects a reply with any JSON
+    # slip as a 400, so PydanticAI never sees it and cannot retry.
+    return OpenAIChatModel(
+        cfg.model_name,
+        provider=provider,
+        profile={"supports_json_object_output": False},
+    )
 
 
 async def fetch_ollama_models(base_url: str) -> list[str]:

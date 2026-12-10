@@ -1,11 +1,14 @@
+import asyncio
 import json
+import re
 import time
 from collections.abc import AsyncIterator
 from typing import Any
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
-from pydantic_ai import Agent
+from pydantic_ai import Agent, PromptedOutput
+from pydantic_ai.settings import ModelSettings
 
 from app.llm.prompts import (
     AUDIT_SYSTEM_PROMPT,
@@ -113,6 +116,54 @@ def build_markdown_summary(
     )
 
 
+def build_compile_error_summary(component_name: str, issues: list[AuditIssueSchema]) -> str:
+    """Summary for files that do not compile: list each error and say what to do next."""
+    count = len(issues)
+    lines = [
+        f"### Compilation Failed — `{component_name}`",
+        "",
+        (
+            f"This file has **{count} compilation error{'s' if count != 1 else ''}**. "
+            "Accessibility and best-practice review was skipped, and no scores were calculated."
+        ),
+        "",
+        "**Fix these, then re-upload the file and run the audit again:**",
+        "",
+    ]
+    for issue in issues:
+        location = f"line {issue.line_start}" if issue.line_start else "unknown line"
+        lines.append(f"- **{location}** — {issue.title}. {issue.suggested_fix or ''}".rstrip())
+    return "\n".join(lines)
+
+
+def with_syntax_notice(summary: str, issues: list[AuditIssueSchema]) -> str:
+    """Put a compile-error warning at the top of the summary when the file does not compile."""
+    syntax = [i for i in issues if i.rule_code == "SYNTAX-ERROR"]
+    if not syntax:
+        return summary
+    count = len(syntax)
+    notice = (
+        f"> **Fix {count} compile error{'s' if count != 1 else ''} first.** "
+        "This file does not compile, so the other findings below may be unreliable.\n\n"
+    )
+    return notice + summary
+
+
+def compute_tree_agreement(
+    deterministic: list[AuditIssueSchema],
+    llm_issues: list[AuditIssueSchema],
+) -> tuple[int, int, int]:
+    """Compare LLM findings with the deterministic tree, matched by rule code.
+
+    Returns (tree_rule_types, tree_rule_types_confirmed_by_llm, llm_only_findings).
+    """
+    det_codes = {i.rule_code.lower() for i in deterministic}
+    llm_codes = {i.rule_code.lower() for i in llm_issues}
+    confirmed = len(det_codes & llm_codes)
+    extra = sum(1 for i in llm_issues if i.rule_code.lower() not in det_codes)
+    return len(det_codes), confirmed, extra
+
+
 def merge_deterministic_and_llm_issues(
     deterministic: list[AuditIssueSchema],
     llm_issues: list[AuditIssueSchema],
@@ -143,13 +194,47 @@ def merge_deterministic_and_llm_issues(
     return merged
 
 
+def _salvage_truncated_json(text: str) -> dict[str, Any] | None:
+    """Recover complete issue objects from a reply cut off before its closing brackets."""
+    issues_at = text.find('"issues"')
+    if issues_at == -1:
+        return None
+    start = text.find("[", issues_at)
+    if start == -1:
+        return None
+
+    decoder = json.JSONDecoder()
+    issues: list[Any] = []
+    pos = start + 1
+    while pos < len(text):
+        while pos < len(text) and text[pos] in " \r\n\t,":
+            pos += 1
+        if pos >= len(text) or text[pos] == "]":
+            break
+        try:
+            item, pos = decoder.raw_decode(text, pos)
+        except json.JSONDecodeError:
+            break  # the item at this point was cut off; keep what we have
+        issues.append(item)
+
+    data: dict[str, Any] = {"issues": issues}
+    for key in ("accessibility_score", "best_practice_score"):
+        match = re.search(rf'"{key}"\s*:\s*(\d+)', text)
+        if match:
+            data[key] = int(match.group(1))
+    return data
+
+
 def _parse_local_ollama_json(raw_text: str) -> tuple[int | None, int | None, str | None, list[AuditIssueSchema]]:
     """Resiliently parse JSON returned by a local Ollama model, salvaging valid issue items."""
     cleaned = strip_code_fences(raw_text)
     try:
         data = json.loads(cleaned)
     except json.JSONDecodeError:
-        return None, None, None, []
+        # Small local models often hit the token limit mid-reply. Keep every complete finding.
+        data = _salvage_truncated_json(cleaned)
+        if data is None:
+            return None, None, None, []
 
     if not isinstance(data, dict):
         return None, None, None, []
@@ -309,6 +394,31 @@ async def run_analysis_pipeline_stream(
         ),
     )
 
+    # Compilation errors stop the audit: the other checks are unreliable on code that does not compile.
+    compile_issues = [i for i in filtered_deterministic if i.category == "compilation_error"]
+    if compile_issues:
+        yield _progress_event(
+            "STATIC_PRECHECK",
+            60,
+            f"Found {len(compile_issues)} compilation error(s). Stopping before the review. Fix them and re-run the audit.",
+        )
+        elapsed_ms = max(1, int((time.perf_counter() - started) * 1000))
+        response = AnalyzeResponse(
+            llm_provider_used=effective_cfg.provider_name if effective_cfg.provider_type != "offline_ast" else "offline_ast",
+            llm_model_used=effective_cfg.model_name or "complens-ast-engine",
+            accessibility_score=0,
+            best_practice_score=0,
+            overall_score=0,
+            summary_markdown=build_compile_error_summary(req.component_name, compile_issues),
+            ast_ir=ir,
+            issues=compile_issues,
+            generated_test_code="// Not generated: fix the compilation errors and re-run the audit.",
+            test_framework=req.rule_profile.test_runner,
+            processing_time_ms=elapsed_ms,
+        )
+        yield {"type": "result", "data": response.model_dump()}
+        return
+
     # Mode 1: Deterministic Offline AST Engine
     if effective_cfg.provider_type == "offline_ast" and custom_model is None:
         yield _progress_event(
@@ -343,7 +453,7 @@ async def run_analysis_pipeline_stream(
             accessibility_score=a11y_score,
             best_practice_score=bp_score,
             overall_score=overall_score,
-            summary_markdown=summary,
+            summary_markdown=with_syntax_notice(summary, filtered_deterministic),
             ast_ir=ir,
             issues=filtered_deterministic,
             generated_test_code=test_code,
@@ -400,6 +510,7 @@ async def run_analysis_pipeline_stream(
 
         llm_a11y, llm_bp, llm_summary, raw_llm_issues = _parse_local_ollama_json(raw_audit_json)
         filtered_llm_issues = filter_issues_by_rule_profile(raw_llm_issues, req.rule_profile)
+        det_n, det_confirmed, llm_extra = compute_tree_agreement(filtered_deterministic, filtered_llm_issues)
         merged_issues = merge_deterministic_and_llm_issues(
             deterministic=filtered_deterministic,
             llm_issues=filtered_llm_issues,
@@ -476,12 +587,15 @@ async def run_analysis_pipeline_stream(
             accessibility_score=a11y_score,
             best_practice_score=bp_score,
             overall_score=overall_score,
-            summary_markdown=final_summary,
+            summary_markdown=with_syntax_notice(final_summary, merged_issues),
             ast_ir=ir,
             issues=merged_issues,
             generated_test_code=cleaned_spec,
             test_framework=req.rule_profile.test_runner,
             processing_time_ms=elapsed_ms,
+            det_issue_count=det_n,
+            det_confirmed_count=det_confirmed,
+            llm_extra_count=llm_extra,
         )
         yield {"type": "result", "data": response.model_dump()}
         return
@@ -495,12 +609,31 @@ async def run_analysis_pipeline_stream(
     model = custom_model if custom_model is not None else build_openai_compatible_model(effective_cfg)
     agent: Agent[None, LLMAuditOutput] = Agent(
         model=model,  # type: ignore[arg-type]
-        output_type=LLMAuditOutput,
+        # PromptedOutput asks for JSON in the reply text instead of a tool call.
+        # Some Groq-hosted models (e.g. gpt-oss) emit malformed tool-call arguments,
+        # which Groq rejects with a 400 before PydanticAI can retry.
+        output_type=PromptedOutput(LLMAuditOutput),
         system_prompt=AUDIT_SYSTEM_PROMPT,
+        # Reasoning models share this budget between hidden reasoning and the JSON reply.
+        model_settings=ModelSettings(max_tokens=16384),
         retries=2,
     )
 
-    result = await agent.run(user_prompt)
+    # Stream a heartbeat while the remote model is thinking, so the UI reflects real
+    # elapsed time instead of a guessed percentage. The percent stays at the stage start.
+    call_started = time.perf_counter()
+    run_task = asyncio.ensure_future(agent.run(user_prompt))
+    while True:
+        done, _ = await asyncio.wait({run_task}, timeout=2.0)
+        if done:
+            break
+        waited = int(time.perf_counter() - call_started)
+        yield _progress_event(
+            "WCAG_AUDIT",
+            52,
+            f"Waiting for '{effective_cfg.model_name}' to return the audit ({waited}s elapsed)...",
+        )
+    result = run_task.result()
     llm_out = result.output
 
     yield _progress_event(
@@ -510,6 +643,7 @@ async def run_analysis_pipeline_stream(
     )
 
     filtered_llm_issues = filter_issues_by_rule_profile(llm_out.issues, req.rule_profile)
+    det_n, det_confirmed, llm_extra = compute_tree_agreement(filtered_deterministic, filtered_llm_issues)
     merged_issues = merge_deterministic_and_llm_issues(
         deterministic=filtered_deterministic,
         llm_issues=filtered_llm_issues,
@@ -542,12 +676,15 @@ async def run_analysis_pipeline_stream(
         accessibility_score=a11y_score,
         best_practice_score=bp_score,
         overall_score=overall_score,
-        summary_markdown=llm_out.summary_markdown,
+        summary_markdown=with_syntax_notice(llm_out.summary_markdown, merged_issues),
         ast_ir=ir,
         issues=merged_issues,
         generated_test_code=test_code,
         test_framework=req.rule_profile.test_runner,
         processing_time_ms=elapsed_ms,
+        det_issue_count=det_n,
+        det_confirmed_count=det_confirmed,
+        llm_extra_count=llm_extra,
     )
     yield {"type": "result", "data": response.model_dump()}
 

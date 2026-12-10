@@ -4,7 +4,7 @@ from pydantic import BaseModel, Field
 
 FileType = Literal["vue_sfc", "scss", "typescript"]
 SeverityLevel = Literal["critical", "high", "medium", "low", "info"]
-IssueCategory = Literal["accessibility", "best_practice", "style"]
+IssueCategory = Literal["accessibility", "best_practice", "style", "compilation_error"]
 WCAGLevel = Literal["A", "AA", "AAA"]
 TestFramework = Literal["vitest", "jest"]
 ProviderType = Literal["remote_api", "local_ollama", "offline_ast"]
@@ -14,6 +14,18 @@ class ParseRequest(BaseModel):
     component_name: str = Field(..., min_length=1, max_length=150)
     file_type: FileType
     source_code: str = Field(..., min_length=1)
+
+
+class SourceCheckRequest(BaseModel):
+    filename: str = Field("", max_length=150)
+    source_code: str = Field(..., min_length=1, max_length=512 * 1024)
+
+
+class SourceCheckResponse(BaseModel):
+    valid: bool
+    file_type: FileType | None
+    line_count: int
+    issues: list["AuditIssueSchema"] = Field(default_factory=list)
 
 
 class TemplateElement(BaseModel):
@@ -133,6 +145,10 @@ class AnalyzeResponse(BaseModel):
     generated_test_code: str
     test_framework: TestFramework
     processing_time_ms: int
+    # Agreement with the deterministic tree (LLM engines only; None otherwise).
+    det_issue_count: int | None = None
+    det_confirmed_count: int | None = None
+    llm_extra_count: int | None = None
 
 
 class OllamaModelsRequest(BaseModel):
@@ -161,3 +177,6 @@ class HealthResponse(BaseModel):
     status: str
     service: str
     tree_sitter_ready: bool
+
+
+SourceCheckResponse.model_rebuild()

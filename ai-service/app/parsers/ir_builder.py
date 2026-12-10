@@ -1,7 +1,8 @@
 from app.parsers.scss_ast import parse_scss_ast
 from app.parsers.sfc_splitter import split_vue_sfc
+from app.parsers.syntax_check import collect_syntax_issues
 from app.parsers.template_ast import parse_template_ast
-from app.parsers.ts_ast import parse_typescript_ast
+from app.parsers.ts_ast import _TS_LANGUAGE, parse_typescript_ast
 from app.schemas.audit import AuditIssueSchema, ComponentIR, FileType
 
 _NON_INTERACTIVE_CLICK_TAGS = {"div", "span", "li", "p", "section", "article", "header", "footer", "img"}
@@ -26,6 +27,7 @@ def build_component_ir(
     total_lines = max(1, len(lines))
 
     template_ir = None
+    split = None
     script_ir = None
     style_ir = None
     has_style_block = False
@@ -61,6 +63,15 @@ def build_component_ir(
         style_ir = parse_scss_ast(source_code, start_line=1, lang="scss", scoped=True)
 
     issues: list[AuditIssueSchema] = []
+
+    # 0. Compile-level errors come first: other findings are unreliable on invalid code.
+    syntax_issues = collect_syntax_issues(
+        file_type=file_type,
+        source_code=source_code,
+        split=split if file_type == "vue_sfc" else None,
+        script_language=_TS_LANGUAGE,
+    )
+    issues.extend(syntax_issues)
 
     # 1. Deterministic Template / WCAG 2.1 Checks
     if template_ir is not None:
